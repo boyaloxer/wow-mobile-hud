@@ -56,6 +56,47 @@ local function back(part)
 	gone[part] = nil
 end
 
+-- After the loading screen the game goes on building for a moment: the layout of Edit Mode arrives, bars go to their places, some of its artwork is
+-- shown anew. Until that is done the whole interface waits unseen, half a second or so, and then comes up at once in glass. Never in a fight, never
+-- longer than a second.
+local function curtain(done)
+	if H.Try(rawget(_G, "UnitAffectingCombat"), "player") then return end
+	local f, t, from, laid, up = CreateFrame("Frame"), 0, nil, nil, nil
+	UIParent:SetAlpha(0)
+	for _, e in ipairs({ "LOADING_SCREEN_DISABLED", "EDIT_MODE_LAYOUTS_UPDATED", "PLAYER_REGEN_DISABLED" }) do pcall(f.RegisterEvent, f, e) end
+	local function open()
+		UIParent:SetAlpha(1)
+		f:UnregisterAllEvents()
+		f:SetScript("OnUpdate", nil)
+		f:SetScript("OnEvent", nil)
+	end
+	f:SetScript("OnEvent", function(_, e)
+		if e == "PLAYER_REGEN_DISABLED" then open() elseif e == "LOADING_SCREEN_DISABLED" then from = from or t else laid = t end
+	end)
+	f:SetScript("OnUpdate", function(_, dt)
+		t = t + math.min(dt, .1)
+		if t > 4 then return open() end -- (whatever may have happened)
+		if not up then
+			local since = from and t - from or t - .7
+			if since < .3 or laid and t - laid < .15 and since < 1 then return end
+			up = t
+			pcall(done, since, laid and from and laid - from)
+		end
+		local k = (t - up) / .18
+		if k >= 1 then return open() end
+		UIParent:SetAlpha(k)
+	end)
+	H.curtain = f
+end
+-- what of the game's artwork has come back by itself
+local function returned()
+	local o = {}
+	for part, l in pairs(gone) do for f in pairs(l) do
+		if (H.Read(f:GetAlpha()) or 0) > .01 and #o < 12 then o[#o + 1] = part .. ":" .. tostring(H.Try(f.GetDebugName, f) or "?") end
+	end end
+	return table.concat(o, " ")
+end
+
 -- a part: { id, name, about, glyph, on = function() -> false when this game hasn't got what it needs, off = function() }
 function H.Part(p) H.parts[#H.parts + 1], H.parts[p.id] = p, p end
 local app
@@ -105,27 +146,33 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.26", author = "boyaloxer", tablet = true, early = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.27", author = "boyaloxer", tablet = true, early = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() H.Boss() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
 		-- All of it is put in place while the loading screen still covers the world: nobody is to see the game's frames first. Some of what it
 		-- needs comes a moment later, though: names, the places of Edit Mode, the windows of Details, and texts written while a font was still
 		-- loading stay empty. So it is gone over again, often in the first second.
+		local began, note = GetTime(), {} -- how the start went, for whoever looks into it: see say()
+		app.db.start = note
 		local function pass()
+			local again = returned()
+			if again ~= "" and #note < 20 then note[#note + 1] = ("%.2f came back: %s"):format(GetTime() - began, again) end
 			H.Apply()
 			UI.Rewrite()
 			for _, p in ipairs(H.parts) do if H.running[p.id] then if p.anew then p.anew() end if not InCombatLockdown() then p.refresh() end end end
 		end
-		-- how the start went, for whoever looks into it: seconds since the interface was there, parts in place, pictures still missing
-		local began, note = GetTime(), {}
-		app.db.start = note
+		-- seconds since the interface was there, parts in place, pictures still missing
 		local function say(what)
 			local parts, wait = 0, 0
 			for _ in pairs(H.running) do parts = parts + 1 end
 			for _, t in pairs(H.early) do if t.IsObjectLoaded and not H.Try(t.IsObjectLoaded, t) then wait = wait + 1 end end
 			note[#note + 1] = ("%s %.2f: %d of %d parts, %d pictures missing%s"):format(what, GetTime() - began, parts, #H.parts, wait, InCombatLockdown() and ", in a fight" or "")
 		end
+		curtain(function(since, laid)
+			pass()
+			note[#note + 1] = ("shown %.2f after the loading screen, layout %s"):format(since, laid and ("%.2f after it"):format(laid) or "before it")
+		end)
 		-- the interface loaded anew in the middle of a fight: now is the only moment the game lets us
 		if H.Try(UnitAffectingCombat, "player") then pass() say("login") end
 		app:RegisterEvent("LOADING_SCREEN_DISABLED", function() say("seen") pass() end) -- the last moment before anybody sees it
@@ -337,7 +384,7 @@ app:AddScreen("main", {
 
 -- /hud: the quests come and go. /hud app: the switches
 SLASH_WOWMOBILEHUD1 = "/hud"
-SlashCmdList = SlashCmdList or {}
+-- (the table of commands itself is never written anew: the game would count it as ours, and refuse /tm and others in your macros)
 SlashCmdList.WOWMOBILEHUD = function(text)
 	if tostring(text):lower():find("app") or not H.running.quests then return WoWMobile:OpenApp("hud") end
 	H.QuestView(H.QuestView() == "open" and "closed" or "open")
