@@ -87,21 +87,27 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.12", author = "boyaloxer", tablet = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.13", author = "boyaloxer", tablet = true, early = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
-		app:RegisterEvent("PLAYER_ENTERING_WORLD", function() app:After(1, function() H.Apply() for _, p in ipairs(H.parts) do if H.running[p.id] then p.refresh() end end end) end)
-		if app.db.lookAt ~= app.version then app:After(8, function() if not InCombatLockdown() then app.db.look, app.db.lookAt = look(), app.version end end) end
-		app:After(1, H.Apply) -- the game has put its frames in their places by then
-		-- what was written while the fonts were still loading may be empty; and some frames, like those of Details, come later
-		for _, sec in ipairs({ 2.5, 6, 12 }) do
-			app:After(sec, function()
-				H.Apply()
-				UI.Rewrite()
-				for _, p in ipairs(H.parts) do if H.running[p.id] then if p.anew then p.anew() end if not InCombatLockdown() then p.refresh() end end end
-			end)
+		-- All of it is put in place while the loading screen still covers the world: nobody is to see the game's frames first. Some of what it
+		-- needs comes a moment later, though: names, the places of Edit Mode, the windows of Details, and texts written while a font was still
+		-- loading stay empty. So it is gone over again, often in the first second.
+		local function pass()
+			H.Apply()
+			UI.Rewrite()
+			for _, p in ipairs(H.parts) do if H.running[p.id] then if p.anew then p.anew() end if not InCombatLockdown() then p.refresh() end end end
 		end
+		app:RegisterEvent("PLAYER_ENTERING_WORLD", function(login, reload)
+			local clock = rawget(_G, "debugprofilestop")
+			local from = clock and clock()
+			pass()
+			if from and (login or reload) then app.db.took = math.floor(clock() - from + .5) end -- thousandths of a second
+			for _, sec in ipairs({ 0, .1, .25, .5, 1 }) do app:After(sec, pass) end
+		end)
+		if app.db.lookAt ~= app.version then app:After(8, function() if not InCombatLockdown() then app.db.look, app.db.lookAt = look(), app.version end end) end
+		for _, sec in ipairs({ 0, 1, 2.5, 6, 12 }) do app:After(sec, pass) end
 	end,
 	onStop = function()
 		for _, p in ipairs(H.parts) do if H.running[p.id] then H.running[p.id] = nil p.off() back(p.id) end end

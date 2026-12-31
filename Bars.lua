@@ -113,7 +113,7 @@ H.Part({
 		if H.barsKept == app.epoch then return end
 		H.barsKept = app.epoch
 		app:Every(1, function() if H.running.bars then glass() end end) -- bars come and go: in a vehicle, with a pet, in Edit Mode
-		local function soon() if not InCombatLockdown() then app:After(.3, function() if H.running.bars then draw() end end) end end
+		local function soon() if not InCombatLockdown() then app:After(.05, function() if H.running.bars then draw() end end) end end
 		for e in ("EDIT_MODE_LAYOUTS_UPDATED ACTIONBAR_SHOWGRID ACTIONBAR_HIDEGRID UPDATE_SHAPESHIFT_FORMS PET_BAR_UPDATE PLAYER_SPECIALIZATION_CHANGED UPDATE_BONUS_ACTIONBAR UI_SCALE_CHANGED"):gmatch("%S+") do app:RegisterEvent(e, soon) end
 	end,
 	off = function()

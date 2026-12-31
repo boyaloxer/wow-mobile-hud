@@ -102,17 +102,21 @@ end
 -- spec: { w, high, face, faceX, bar, x: where the bars begin, title = { size, y }, health = { y, high }, power = { y, high } }
 local BIG = { w = W, high = HIGH, face = 51, faceX = 34.5, bar = BAR, x = X, corner = 22, title = { 13, 19 }, health = { 30, 14 }, power = { 49, 8 } }
 local SMALL = { w = 118, high = 38, face = 28, faceX = 19, bar = 70, x = 39, corner = 14, title = { 11, 11.5 }, health = { 19, 8 }, power = { 29, 4 }, small = true } -- your target's target, your pet
-local function build(unit, host, art, flip, spec)
+-- In the middle of the box Edit Mode draws around it. Right at login the game hasn't given that box its size yet: then where it is going to be
+local function settle(f)
+	local box = f.host.Selection
+	f:ClearAllPoints()
+	if not f.small and type(box) == "table" and (H.Try(box.GetWidth, box) or 0) > 100 then f:SetPoint("CENTER", box, "CENTER", 0, 0)
+	else f:SetPoint("CENTER", f.host, "CENTER", 0, f.small and 0 or 1) end
+end
+local function build(unit, host, flip, spec)
 	spec = spec or BIG
 	local w, high = spec.w, spec.high
 	local f = CreateFrame("Frame", nil, host)
 	f:SetSize(w, high)
-	local box = host.Selection -- (the game's artwork lies differently in the two)
-	if spec.small then f:SetPoint("CENTER", host, "CENTER", 0, 0)
-	elseif type(box) == "table" and (H.Try(box.GetWidth, box) or 0) > 100 then f:SetPoint("CENTER", box, "CENTER", 0, 0)
-	else f:SetPoint("TOP", art or host, "TOP", 0, art and 0 or -18) end
 	f:SetFrameLevel(host:GetFrameLevel() + 4)
 	f.host, f.flip, f.small = host, flip, spec.small
+	settle(f)
 	f.unit, f.x, f.bar = unit, flip and w - spec.x - spec.bar or spec.x, spec.bar
 	UI.Over(f, spec.corner, nil, spec.small and "small" or nil)
 	local px = flip and w - spec.faceX or spec.faceX
@@ -381,13 +385,13 @@ local function hide(host)
 	else for _, k in ipairs({ "Portrait", "FrameTexture", "Name", "HealthBar", "ManaBar" }) do H.Fade("units", host[k]) end end
 end
 local function fade()
-	for _, f in ipairs(frames) do hide(f.host) end
+	for _, f in ipairs(frames) do hide(f.host) settle(f) end
 	local c = rawget(_G, "ComboFrame") -- the game's combo points, around the picture
 	for _, b in ipairs(c and type(c.ComboPoints) == "table" and c.ComboPoints or {}) do H.Bare("units", b) end
 end
-local function add(unit, host, art, flip, spec)
+local function add(unit, host, flip, spec)
 	if not host or not host.GetFrameLevel then return end
-	local f = build(unit, host, art, flip, spec)
+	local f = build(unit, host, flip, spec)
 	frames[#frames + 1] = f
 	f:SetScript("OnShow", all)
 	if spec then -- the game tells nothing of these by itself: they are looked at while they are there
@@ -409,15 +413,15 @@ H.Part({
 		local p, t = rawget(_G, "PlayerFrame"), rawget(_G, "TargetFrame")
 		if not (p and p.PlayerFrameContainer and p.PlayerFrameContent and t and t.TargetFrameContainer and t.TargetFrameContent and t.TargetFrameContent.TargetFrameContentMain) then return false end
 		if not frames[1] then
-			add("player", p, p.PlayerFrameContainer.FrameTexture)
-			add("target", t, t.TargetFrameContainer.FrameTexture, true)
+			add("player", p)
+			add("target", t, true)
 			frames[1].combo = combo
-			add("targettarget", t.totFrame, nil, nil, SMALL)
-			add("pet", rawget(_G, "PetFrame"), nil, nil, SMALL)
+			add("targettarget", t.totFrame, nil, SMALL)
+			add("pet", rawget(_G, "PetFrame"), nil, SMALL)
 			local o = rawget(_G, "FocusFrame")
 			if o and o.TargetFrameContainer and o.TargetFrameContent then
-				add("focus", o, o.TargetFrameContainer.FrameTexture, true)
-				add("focustarget", o.totFrame, nil, nil, SMALL)
+				add("focus", o, true)
+				add("focustarget", o.totFrame, nil, SMALL)
 			end
 		end
 		for _, f in ipairs(frames) do f:Show() end
