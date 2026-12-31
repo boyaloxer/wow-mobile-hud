@@ -23,7 +23,17 @@ local function letters(v) -- ours, a little smaller than the game's: they are wi
 	v.native = H.Read(file)
 	v.size = math.max(11, math.min(18, math.floor((type(size) == "number" and size or 14) * .9 + .5)))
 	v.file = H.Letters()
-	v.line = v.size * 1.2 + SPACE
+	v.line, v.one = v.size * 1.2 + SPACE, v.size * 1.2
+	-- how high a line really is: the game rounds it to whole dots, in its own way for every size
+	if v.ruler then
+		v.ruler:SetFont(v.file, v.size, "")
+		v.ruler:SetSpacing(SPACE)
+		v.ruler.file, v.ruler.size = v.file, v.size
+		v.ruler:SetWidth(0)
+		v.ruler:SetText("Ag") local one = H.Try(v.ruler.GetStringHeight, v.ruler)
+		v.ruler:SetText("Ag\nAg") local two = H.Try(v.ruler.GetStringHeight, v.ruler)
+		if type(one) == "number" and type(two) == "number" and one > 4 and two > one then v.one, v.line = one, two - one end
+	end
 end
 local function dress(v, fs, text)
 	local file = v.file
@@ -52,8 +62,8 @@ local function measure(v, m)
 	fs:SetWidth(v.wide)
 	fs:SetText(m[1])
 	local h = H.Try(fs.GetStringHeight, fs)
-	m.n = type(h) == "number" and h > 0 and math.max(1, math.floor((h + SPACE) / v.line + .5)) or 1
-	m.h = m.n * v.line - SPACE + GAP
+	m.n = type(h) == "number" and h > 0 and math.max(1, math.floor((h - v.one) / v.line + 1.5)) or 1
+	m.h = v.one + (m.n - 1) * v.line + GAP
 end
 local function soft(r, g, b) -- the game's plain yellow and green glare on glass
 	r, g, b = H.Read(r), H.Read(g), H.Read(b)
@@ -86,14 +96,14 @@ local function draw(v)
 			fs:Show()
 			last = fs
 			for k = 1, m.n do
-				local up = y + k * v.line
+				local up = y + v.one + (k - 1) * v.line
 				if up <= to + 1 then edge = math.max(edge, up) end
 			end
 		end
 		y = y + m.h
 	end
 	for i = used + 1, #v.pool do v.pool[i]:Hide() v.pool[i].m = nil end
-	v.clip:SetHeight(math.max(1, math.min(v.high, edge - from - SPACE * .75)))
+	v.clip:SetHeight(math.max(1, math.min(v.high, edge - from + .5)))
 	-- where in all of it this is
 	local reach = top(v)
 	if v.at > .5 and reach > 0 then
@@ -204,6 +214,7 @@ local function view(chat)
 	letters(v)
 	v.ruler = make(v)
 	v.ruler:Hide()
+	letters(v)
 	v.thumb = CreateFrame("Frame", nil, v)
 	v.thumb:SetWidth(3)
 	UI.Box(v.thumb, 1.5, { 1, 1, 1 }, .45)
@@ -365,5 +376,5 @@ H.Part({
 		H.Unglass("chat")
 	end,
 	refresh = draws,
-	anew = function() for _, v in pairs(views) do if v.on then v.stamp = v.stamp + 1 for _, m in ipairs(v.list) do measure(v, m) end v.all = total(v) for _, fs in ipairs(v.pool) do fs:SetText("") end draw(v) end end end,
+	anew = function() for _, v in pairs(views) do if v.on then letters(v) v.stamp = v.stamp + 1 for _, m in ipairs(v.list) do measure(v, m) end v.all = total(v) for _, fs in ipairs(v.pool) do fs:SetText("") end draw(v) end end end,
 })
