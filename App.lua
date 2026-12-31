@@ -105,7 +105,7 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.25", author = "boyaloxer", tablet = true, early = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.26", author = "boyaloxer", tablet = true, early = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() H.Boss() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
@@ -151,24 +151,25 @@ H.app = app
 -- A place for everything: a layout of Edit Mode of our own, beside those you have. It begins as a copy of the one you use, so all we don't name stays
 -- as it is. Rows of twelve in the middle, you and your target on either side of the tracker, chat to the left, bags and menu to the right.
 ---------------------------------------------------------------------------
-local MINE, WIDE, REV = "WoW Mobile", 1700, 3 -- REV: when the places below change
+local MINE, WIDE, REV = "WoW Mobile", 1700, 4 -- REV: when the places below change
 local function layout()
 	local S, B, A = Enum.EditModeSystem, Enum.EditModeActionBarSystemIndices, Enum.EditModeActionBarSetting
 	local U, F, C = Enum.EditModeUnitFrameSystemIndices, Enum.EditModeAuraFrameSetting, Enum.EditModeChatFrameSetting
 	local row = { [A.Orientation] = 0, [A.NumRows] = 1, [A.NumIcons] = 12 }
+	-- (the glass of all of them ends six dots over the lower edge of the screen)
 	return { -- what, which of them, its corner, the corner of the screen, how far from that, settings
 		{ S.ActionBar, B.MainBar, "BOTTOM", "BOTTOM", 0, 29, row }, { S.ActionBar, B.Bar2, "BOTTOM", "BOTTOM", 0, 76, row }, { S.ActionBar, B.Bar3, "BOTTOM", "BOTTOM", 0, 123, row },
-		{ S.ActionBar, B.RightBar1, "BOTTOM", "BOTTOM", 434, 29, { [A.Orientation] = 0, [A.NumRows] = 3, [A.NumIcons] = 12 } }, -- a block of four by three
-		{ S.ActionBar, B.StanceBar, "BOTTOMLEFT", "BOTTOM", 341, 180 }, { S.ActionBar, B.PossessActionBar, "BOTTOMLEFT", "BOTTOM", 341, 180 }, { S.ActionBar, B.PetActionBar, "BOTTOMLEFT", "BOTTOM", 341, 218 },
-		{ S.StatusTrackingBar, 1, "BOTTOM", "BOTTOM", 0, 8, { [Enum.EditModeStatusTrackingBarSetting.Size] = 0 } }, { S.StatusTrackingBar, 2, "BOTTOM", "BOTTOM", 0, 171, { [Enum.EditModeStatusTrackingBarSetting.Size] = 0 } }, -- (half as wide)
+		{ S.ActionBar, B.RightBar1, "BOTTOM", "BOTTOM", 434, 11, { [A.Orientation] = 0, [A.NumRows] = 3, [A.NumIcons] = 12 } }, -- a block of four by three
+		{ S.ActionBar, B.StanceBar, "BOTTOMLEFT", "BOTTOM", 341, 162 }, { S.ActionBar, B.PossessActionBar, "BOTTOMLEFT", "BOTTOM", 341, 162 }, { S.ActionBar, B.PetActionBar, "BOTTOMLEFT", "BOTTOM", 341, 200 },
+		{ S.StatusTrackingBar, 1, "BOTTOM", "BOTTOM", 0, 11, { [Enum.EditModeStatusTrackingBarSetting.Size] = 0 } }, { S.StatusTrackingBar, 2, "BOTTOM", "BOTTOM", 0, 171, { [Enum.EditModeStatusTrackingBarSetting.Size] = 0 } }, -- (half as wide)
 		{ S.CastBar, nil, "BOTTOM", "BOTTOM", 0, 206, { [Enum.EditModeCastBarSetting.LockToPlayerFrame] = 0 } },
 		{ S.UnitFrame, U.Player, "BOTTOM", "BOTTOM", -285, 288 }, { S.UnitFrame, U.Target, "BOTTOM", "BOTTOM", 285, 288 },
 		{ S.AuraFrame, Enum.EditModeAuraFrameSystemIndices.DebuffFrame, "BOTTOMLEFT", "BOTTOM", -380, 383, { [F.Orientation] = 0, [F.IconWrap] = 1, [F.IconDirection] = 1 } }, -- over you, from the left
-		{ S.ChatFrame, nil, "BOTTOMLEFT", "BOTTOMLEFT", 35, 46, { [C.WidthHundreds] = 4, [C.WidthTensAndOnes] = 30, [C.HeightHundreds] = 1, [C.HeightTensAndOnes] = 50 } },
-		{ S.MicroMenu, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -21, 82 }, { S.Bags, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -15, 29 },
+		{ S.ChatFrame, nil, "BOTTOMLEFT", "BOTTOMLEFT", 35, 9, { [C.WidthHundreds] = 4, [C.WidthTensAndOnes] = 30, [C.HeightHundreds] = 1, [C.HeightTensAndOnes] = 50 } },
+		{ S.MicroMenu, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -21, 64 }, { S.Bags, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -15, 11 },
 		{ S.Minimap, nil, "TOPRIGHT", "TOPRIGHT", 0, 0 }, -- as large as you have it
 		{ S.LossOfControl, nil, "CENTER", "CENTER", 0, 190 }, -- stunned, silenced: over your head, not on you
-		{ S.HudTooltip, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -9, 335 },
+		{ S.HudTooltip, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -9, 317 },
 	}
 end
 local function change(systems)
@@ -266,7 +267,8 @@ function H.Arrange()
 	app.db.arranged = REV
 	C_EditMode.SetActiveLayout(at)
 	-- what isn't the game's: once, and remembered for the way back
-	app.db.before = app.db.before or { quests = app.db.at or false, details = details(nil, 142) }
+	local was = details(nil, 124)
+	app.db.before = app.db.before or { quests = app.db.at or false, details = was }
 	app.db.before.names = app.db.before.names or {}
 	if now.layoutName ~= MINE then app.db.before.names[H.Me()] = now.layoutName end
 	app.db.at = { -12, "map" }
