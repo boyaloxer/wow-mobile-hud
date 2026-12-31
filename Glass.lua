@@ -157,11 +157,13 @@ function H.Drop(part, b, glyph, size, x, y)
 end
 function H.NoDrops(part) for _, d in pairs(drops) do if d.part == part then d:Hide() end end end
 -- Takes pictures of a button away for good. The game shows some of them again by itself, when the mouse comes for one, so making them invisible isn't
--- enough: they get a mask that lets nothing through, whatever is done to them
+-- enough: they get a mask that lets nothing through, whatever is done to them. But a mask is a file, and until the game has read it, it hides nothing.
+-- So they are made invisible as well: that works at once.
 local blanks = {}
 function H.Blank(part, b, t)
-	if type(t) ~= "table" or not t.AddMaskTexture or blanks[t] and blanks[t].on then return end
+	if type(t) ~= "table" or not t.AddMaskTexture then return end
 	local m = blanks[t]
+	if m and m.on then t:SetAlpha(0) return end
 	if not m then
 		m = { mask = b:CreateMaskTexture() }
 		m.mask:SetTexture(GLASS .. "tile_mask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
@@ -169,10 +171,11 @@ function H.Blank(part, b, t)
 		m.mask:SetPoint("BOTTOMRIGHT", b, "TOPLEFT", -20, 20) -- beside it, and around itself a mask is black
 		blanks[t] = m
 	end
-	m.part, m.on = part, true
+	m.part, m.on, m.alpha = part, true, H.Read(t:GetAlpha()) or 1
+	t:SetAlpha(0)
 	t:AddMaskTexture(m.mask)
 end
-function H.Unblank(part) for t, m in pairs(blanks) do if m.part == part and m.on then m.on = nil t:RemoveMaskTexture(m.mask) end end end
+function H.Unblank(part) for t, m in pairs(blanks) do if m.part == part and m.on then m.on = nil t:SetAlpha(m.alpha) t:RemoveMaskTexture(m.mask) end end end
 -- all the pictures a button itself has. keep: a word in the names of those that stay
 function H.Bare(part, b, keep)
 	for _, r in ipairs(b.GetRegions and { b:GetRegions() } or {}) do

@@ -9,6 +9,23 @@ if not WoWMobile:Supports(7) then H.old = true return print("Glass HUD needs a n
 local UI, AT = WoWMobile.UI, "Interface\\AddOns\\WoWMobile_HUD\\"
 H.parts, H.running = {}, {}
 
+-- Our pictures, read while the loading screen is up. The game reads a picture in the background and shows nothing until it has it: without this the
+-- glass would come a moment after the world does.
+H.early = {}
+do
+	local host, MEDIA = CreateFrame("Frame"), "Interface\\AddOns\\WoWMobile\\Media\\"
+	local _, high = (rawget(_G, "GetPhysicalScreenSize") or function() end)()
+	local s = (tonumber(high) or 1080) < 1764 and "_s" or "" -- the size the phone takes on a screen like this one
+	host:Hide()
+	for _, f in ipairs({ MEDIA .. "circle", MEDIA .. "round" .. s, MEDIA .. "glyphs" .. s, MEDIA .. "glass\\tile_mask", MEDIA .. "glass\\icon", MEDIA .. "glass\\shade_card", MEDIA .. "glass\\shade_small",
+		MEDIA .. "glass\\card" .. s, MEDIA .. "glass\\round" .. s, MEDIA .. "glass\\small" .. s, AT .. "bar", AT .. "bar_thin", AT .. "glow", AT .. "ring", AT .. "row" }) do
+		local t = host:CreateTexture()
+		if t.SetBlockingLoadsRequested then t:SetBlockingLoadsRequested(true) end -- wait for it
+		t:SetTexture(f)
+		H.early[f] = t
+	end
+end
+
 -- A value the game hides from addons is nothing to us. Bars and texts may be given it all the same.
 function H.Read(v)
 	local hidden = rawget(_G, "issecretvalue")
@@ -87,7 +104,7 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.13", author = "boyaloxer", tablet = true, early = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.14", author = "boyaloxer", tablet = true, early = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
@@ -99,11 +116,24 @@ app = WoWMobile:RegisterApp({
 			UI.Rewrite()
 			for _, p in ipairs(H.parts) do if H.running[p.id] then if p.anew then p.anew() end if not InCombatLockdown() then p.refresh() end end end
 		end
+		-- how the start went, for whoever looks into it: seconds since the interface was there, parts in place, pictures still missing
+		local began, note = GetTime(), {}
+		app.db.start = note
+		local function say(what)
+			local parts, wait = 0, 0
+			for _ in pairs(H.running) do parts = parts + 1 end
+			for _, t in pairs(H.early) do if t.IsObjectLoaded and not H.Try(t.IsObjectLoaded, t) then wait = wait + 1 end end
+			note[#note + 1] = ("%s %.2f: %d of %d parts, %d pictures missing%s"):format(what, GetTime() - began, parts, #H.parts, wait, InCombatLockdown() and ", in a fight" or "")
+		end
+		-- the interface loaded anew in the middle of a fight: now is the only moment the game lets us
+		if H.Try(UnitAffectingCombat, "player") then pass() say("login") end
+		app:RegisterEvent("LOADING_SCREEN_DISABLED", function() say("seen") pass() end) -- the last moment before anybody sees it
 		app:RegisterEvent("PLAYER_ENTERING_WORLD", function(login, reload)
 			local clock = rawget(_G, "debugprofilestop")
 			local from = clock and clock()
 			pass()
 			if from and (login or reload) then app.db.took = math.floor(clock() - from + .5) end -- thousandths of a second
+			if login or reload then say("world") end
 			for _, sec in ipairs({ 0, .1, .25, .5, 1 }) do app:After(sec, pass) end
 		end)
 		if app.db.lookAt ~= app.version then app:After(8, function() if not InCombatLockdown() then app.db.look, app.db.lookAt = look(), app.version end end) end
