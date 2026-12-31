@@ -171,7 +171,7 @@ end
 local function hush(f, on)
 	for _, c in ipairs({ f:GetChildren() }) do
 		local ours = skins[f] and (c == skins[f].pane or c == skins[f].head or c == skins[f].more[1] or c == skins[f].more[2] or c == skins[f].foot)
-		if not (c.GetBagID and c.icon) and not ours and c.EnableMouse and c.IsMouseEnabled then
+		if not (c.GetBagID and c.icon) and not c.glass and not ours and c.EnableMouse and c.IsMouseEnabled then
 			if on and quiet[c] == nil then quiet[c] = { H.Try(c.IsMouseEnabled, c) and true or false, c:GetAlpha() } c:EnableMouse(false) c:SetAlpha(0)
 			elseif not on and quiet[c] then c:EnableMouse(quiet[c][1]) c:SetAlpha(quiet[c][2]) quiet[c] = nil end
 		end
@@ -179,6 +179,46 @@ local function hush(f, on)
 	local s = skins[f]
 	if s then s.pane:SetShown(not on) s.head:SetShown(not on) end
 end
+-- The glass behind the big window when others are a part of it. Which of the windows lies in front changes with every click, so none may have glass that
+-- reaches behind another: each has only the piece behind its own slots. Every piece is the whole pane, seen through an opening of its own; so the
+-- edges, the corners and the shade run on from one to the next.
+--   from, to: how far under the lower edge of the big window it begins and ends; nil: with the end of the pane
+local pieces = {}
+local function piece(owner, all, below, from, to)
+	pieces[owner] = pieces[owner] or { n = 0 }
+	local l = pieces[owner]
+	l.n = l.n + 1
+	local c = l[l.n]
+	if not c then
+		c = CreateFrame("Frame", nil, owner)
+		c.glass = true
+		c:SetClipsChildren(true)
+		c:EnableMouse(true)
+		c.p = CreateFrame("Frame", nil, c)
+		UI.Over(c.p, 18, .92)
+		l[l.n] = c
+	end
+	c:SetFrameLevel(math.max(0, owner:GetFrameLevel() - 1))
+	c:ClearAllPoints()
+	if from then c:SetPoint("TOPLEFT", all, "BOTTOMLEFT", -24, -from) else c:SetPoint("TOPLEFT", all, "TOPLEFT", -24, 22) end
+	c:SetPoint("BOTTOMRIGHT", all, "BOTTOMRIGHT", 24, -(to or below + 20))
+	if c.SetHitRectInsets then c:SetHitRectInsets(20, 20, from and 0 or 20, to and 0 or 20) end
+	c.p:SetPoint("TOPLEFT", all, "TOPLEFT", -4, 2)
+	c.p:SetPoint("BOTTOMRIGHT", all, "BOTTOMRIGHT", 4, -below)
+	c:Show()
+end
+local function glue(all, below, parts) -- parts: { window, from, to }, from above
+	for _, l in pairs(pieces) do l.n = 0 end
+	local from
+	for _, d in ipairs(parts) do
+		piece(all, all, below, from, d[2])
+		piece(d[1], all, below, d[2], d[3])
+		from = d[3]
+	end
+	if from then piece(all, all, below, from) end
+	for _, l in pairs(pieces) do for i = l.n + 1, #l do l[i]:Hide() end end
+end
+H.bagPieces, H.skinsOf = pieces, function(f) return skins[f] end
 local function coins(f) -- they go down with the end of the window
 	local s, m = skins[f], f.MoneyFrame
 	if joined and m and m.CopperButton and m.CopperButton:IsShown() then
@@ -202,6 +242,7 @@ function layout()
 	local all = G("ContainerFrameCombinedBags")
 	if (all and all.IsProtected and all:IsProtected()) and InCombatLockdown() then return end
 	joined = false
+	local parts = {}
 	local below, now = 0, {} -- how far it goes on under the big window; the windows that are a part of it
 	for i, d in ipairs(PARTS) do
 		local f, m = window(d[1]), skins[all] and skins[all].more[i]
@@ -212,20 +253,20 @@ function layout()
 			m:SetPoint("BOTTOMLEFT", all, "BOTTOMLEFT", 8, 2 - below)
 			m:SetPoint("BOTTOMRIGHT", all, "BOTTOMRIGHT", -8, 2 - below)
 			hush(f, true)
-			f:SetFrameStrata("HIGH") -- (whichever of them you clicked last lies above the others: these have to)
 			local rows = grid(f, 10, 8, 0)
 			f:SetSize(all:GetWidth(), rows * STEP)
 			joined, now[f], raised[f] = true, -below, true
+			parts[#parts + 1] = { f, below, below + rows * STEP }
 			below = below + rows * STEP
 		end
 		if m then m:SetShown(here and true or false) end
 	end
 	if joined then below = below + 28 end
+	glue(all, below, parts)
 	for f in pairs(raised) do
 		if not now[f] then -- a window of its own again
 			raised[f] = nil
 			hush(f, false)
-			f:SetFrameStrata("MEDIUM")
 			if f:IsShown() then
 				local rows = grid(f, 4, 7, 9)
 				f:SetSize(178, rows * STEP - 5 + 57)
@@ -237,7 +278,8 @@ function layout()
 			local more = joined and f == all
 			s.pane:ClearAllPoints()
 			s.pane:SetPoint("TOPLEFT", f, "TOPLEFT", -4, 2)
-			s.pane:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 4, more and -below or -4)
+			s.pane:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 4, -4)
+			if f == all then s.pane:SetShown(not more) end
 			s.foot:ClearAllPoints()
 			s.foot:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, -below + 7)
 			s.foot:SetWidth(200)
@@ -368,7 +410,7 @@ H.Part({
 			if s then s.pane:Hide() s.head:Hide() for _, m in ipairs(s.more) do m:Hide() end coins(f) end
 			for _, b in ipairs(type(f.Items) == "table" and f.Items or {}) do if H.skins[b] then H.skins[b].icon:SetAlpha(1) end end
 		end
-		for f in pairs(raised) do f:SetFrameStrata("MEDIUM") end
+		glue(nil, 0, {})
 		raised = {}
 		for _, t in pairs(rings) do t:Hide() end
 		for t, m in pairs(trimmed) do t:RemoveMaskTexture(m) end
