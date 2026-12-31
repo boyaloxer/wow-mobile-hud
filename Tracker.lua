@@ -323,6 +323,13 @@ local VIAL = "Interface\\Icons\\Ability_Poisons"
 local function poison(s, c)
 	local ok, l = pcall(C_Item.GetWeaponEnchantInfo, s.hand)
 	local left, icon
+	if not s.told then -- how the game says it, for whoever looks into it
+		s.told = true
+		local o = {}
+		for _, e in ipairs(ok and type(H.Read(l)) == "table" and l or {}) do for k, v in pairs(e) do o[#o + 1] = k .. "=" .. tostring(H.Read(v)) end end
+		app.db.vials = app.db.vials or {}
+		app.db.vials[s.slot] = ok and table.concat(o, " ") or tostring(l)
+	end
 	for _, e in ipairs(ok and type(H.Read(l)) == "table" and l or {}) do
 		local t = H.Read(e.timeLeft)
 		if H.Read(e.hasEnchant) and t and t > 0 then left, icon = t > 7200 and t / 1000 or t, H.Read(e.enchantIconID) end -- (thousandths of a second)
@@ -634,16 +641,47 @@ end
 ---------------------------------------------------------------------------
 -- Its place
 ---------------------------------------------------------------------------
-local function other(name) local a = rawget(_G, "C_AddOns") return a and H.Try(a.IsAddOnLoaded, name) or false end
+-- Someone may have AnoUI's displays for rogues in the same place already. Ours takes the middle and theirs become invisible: nothing of theirs is
+-- changed, and one switch brings them back, with ours beside them
+local THEIRS, hushed = "[AnoUI] Rogue Classpack", {}
+local function theirs()
+	local w = rawget(_G, "WeakAuras") or rawget(_G, "ForeverAuras")
+	if type(w) ~= "table" or not w.GetData or not w.GetRegion then return end
+	local root = H.Try(w.GetData, THEIRS)
+	return type(root) == "table" and root or nil, w
+end
+local function both() return mine().as["+theirs"] == "on" end
+local function hush(on)
+	if not on then
+		for f, a in pairs(hushed) do hushed[f] = nil pcall(f.SetAlpha, f, a) end
+		return
+	end
+	local root, w = theirs()
+	if not root then return end
+	local seen = {}
+	local function go(id)
+		if seen[id] then return end
+		seen[id] = true
+		local f = H.Try(w.GetRegion, id)
+		if type(f) == "table" and f.SetAlpha then
+			local a = H.Read(f:GetAlpha())
+			if a ~= 0 then hushed[f] = hushed[f] or a or 1 pcall(f.SetAlpha, f, 0) end
+		end
+		local d = H.Try(w.GetData, id)
+		for _, child in ipairs(type(d) == "table" and type(d.controlledChildren) == "table" and d.controlledChildren or {}) do go(child) end
+	end
+	go(THEIRS)
+end
 local function settle()
 	local m = mine()
-	-- in the middle, under you. Someone who has a tracker there already gets it beside that one, to compare the two
+	-- in the middle, under you, or beside the other one
 	local x, y = m.x, m.y
-	if not x then if other("AnoUI") then x, y = -570, -30 else x, y = 0, -104 end end
+	if not x then if both() and theirs() then x, y = -570, -30 else x, y = 0, -104 end end
 	local k = m.size or 1
 	pane:SetScale(k)
 	pane:ClearAllPoints()
 	pane:SetPoint("TOP", UIParent, "CENTER", x / k, y / k)
+	hush(not both())
 end
 function H.MoveTracker(on)
 	if not pane then return end
@@ -723,7 +761,7 @@ local function make()
 	over:SetFrameLevel(pane.energy:GetFrameLevel() + 3)
 	pane.number = letters(over, 13)
 	local wait = 0
-	pane:SetScript("OnUpdate", function(_, dt) wait = wait + dt if wait > .1 then wait = 0 each() global() pane.turn = not pane.turn if pane.turn then try("words", words) end end end)
+	pane:SetScript("OnUpdate", function(_, dt) wait = wait + dt if wait > .1 then wait = 0 each() global() pane.turn = not pane.turn if pane.turn then try("words", words) end pane.round = (pane.round or 0) + 1 if pane.round >= 10 then pane.round = 0 if not both() then try("hush", hush, true) end end end end)
 end
 
 local ears, FROM = CreateFrame("Frame"), {}
@@ -799,7 +837,7 @@ H.Part({
 		if not swings then pane.off:Hide() end
 		energy() points()
 	end,
-	off = function() ears:UnregisterAllEvents() fight = nil if pane then H.MoveTracker(false) pane:Hide() end end,
+	off = function() ears:UnregisterAllEvents() fight = nil hush(false) if pane then H.MoveTracker(false) pane:Hide() end end,
 	refresh = function() settle() arrange() hands() energy() points() learn("player") end,
 	peace = function() arrange() end,
 })
@@ -841,6 +879,9 @@ app:AddScreen("tracker", {
 		end
 		scroll:Paragraph("Tap an ability to make it big, small or hidden. This is kept for each character.")
 		local more = scroll:Add(UI.Group(scroll.body), 14)
+		if theirs() then
+			more:Row({ title = "AnoUI's tracker too", sub = "Then this one goes beside it", toggle = { get = both, set = function(on) mine().as["+theirs"] = on and "on" or nil settle() end } })
+		end
 		for _, p in ipairs(PARTS) do
 			local k = p[4] and p[1] or "+" .. p[1]
 			more:Row({ title = p[2], sub = p[3], toggle = { get = function() return mine().as[k] ~= "off" end, set = function(on)

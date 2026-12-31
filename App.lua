@@ -105,7 +105,7 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.21", author = "boyaloxer", tablet = true, early = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.22", author = "boyaloxer", tablet = true, early = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
@@ -150,7 +150,7 @@ H.app = app
 -- A place for everything: a layout of Edit Mode of our own, beside those you have. It begins as a copy of the one you use, so all we don't name stays
 -- as it is. Rows of twelve in the middle, you and your target on either side of the tracker, chat to the left, bags and menu to the right.
 ---------------------------------------------------------------------------
-local MINE, WIDE = "WoW Mobile", 1700
+local MINE, WIDE, REV = "WoW Mobile", 1700, 2 -- REV: when the places below change
 local function layout()
 	local S, B, A = Enum.EditModeSystem, Enum.EditModeActionBarSystemIndices, Enum.EditModeActionBarSetting
 	local U, F, C = Enum.EditModeUnitFrameSystemIndices, Enum.EditModeAuraFrameSetting, Enum.EditModeChatFrameSetting
@@ -165,7 +165,7 @@ local function layout()
 		{ S.AuraFrame, Enum.EditModeAuraFrameSystemIndices.DebuffFrame, "BOTTOMLEFT", "BOTTOM", -380, 383, { [F.Orientation] = 0, [F.IconWrap] = 1, [F.IconDirection] = 1 } }, -- over you, from the left
 		{ S.ChatFrame, nil, "BOTTOMLEFT", "BOTTOMLEFT", 35, 46, { [C.WidthHundreds] = 4, [C.WidthTensAndOnes] = 30, [C.HeightHundreds] = 1, [C.HeightTensAndOnes] = 50 } },
 		{ S.MicroMenu, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -21, 82 }, { S.Bags, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -15, 29 },
-		{ S.Minimap, nil, "TOPRIGHT", "TOPRIGHT", 0, 0, { [Enum.EditModeMinimapSetting.Size] = 8 } }, -- 130%
+		{ S.Minimap, nil, "TOPRIGHT", "TOPRIGHT", 0, 0 }, -- as large as you have it
 		{ S.HudTooltip, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -9, 335 },
 	}
 end
@@ -206,7 +206,7 @@ function H.Arranged()
 	if not (rawget(_G, "C_EditMode") and C_EditMode.GetLayouts and rawget(_G, "EditModePresetLayoutManager")) then return nil end
 	local ok, info = pcall(layouts)
 	if not ok then return nil end
-	return named(info, MINE) == info.activeLayout, info
+	return named(info, MINE) == info.activeLayout and app.db.arranged == REV, info
 end
 -- nil when it's done; otherwise why it can't be
 function H.Arrange()
@@ -227,12 +227,20 @@ function H.Arrange()
 		table.insert(info.layouts, at, l)
 		C_EditMode.SaveLayouts(info)
 		C_EditMode.OnLayoutAdded(at, true, false)
+	elseif app.db.arranged ~= REV then -- one from before: its places anew, and the size of the map from your own
+		local l, own = info.layouts[at], info.layouts[named(info, app.db.before and app.db.before.names and app.db.before.names[H.Me()] or now.layoutName) or 1]
+		change(l.systems)
+		for _, s in ipairs(l.systems) do
+			if s.system == Enum.EditModeSystem.Minimap then for _, o in ipairs(own.systems) do if o.system == s.system then s.settings = CopyTable(o.settings) end end end
+		end
+		C_EditMode.SaveLayouts(info)
 	end
+	app.db.arranged = REV
 	C_EditMode.SetActiveLayout(at)
 	-- what isn't the game's: once, and remembered for the way back
 	app.db.before = app.db.before or { quests = app.db.at or false, details = details(nil, 142) }
 	app.db.before.names = app.db.before.names or {}
-	app.db.before.names[H.Me()] = now.layoutName
+	if now.layoutName ~= MINE then app.db.before.names[H.Me()] = now.layoutName end
 	app.db.at = { -12, "map" }
 end
 function H.Unarrange()
