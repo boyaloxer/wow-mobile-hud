@@ -1,6 +1,6 @@
 -- Copyright (C) 2026 boyaloxer
 -- SPDX-License-Identifier: GPL-2.0-only
--- The bags on one pane of glass, the one for reagents with them: the game's own "combined bags" leaves that one out. The windows, the slots, the
+-- The bags on one pane of glass, those for reagents and keys with them: the game's own "combined bags" leaves these out. The windows, the slots, the
 -- search and the coins stay the game's, with their clicks. We only lay them out and give them our look, and never call its functions for bags:
 -- it would then take what you click there for something an addon did, and refuse it.
 local _, H = ...
@@ -8,7 +8,9 @@ if H.old then return end
 local app, UI = H.app, WoWMobile.UI
 local G = function(n) return rawget(_G, n) end
 local GLOW, REAGENTS, STEP = "Interface\\AddOns\\WoWMobile_HUD\\glow", 5, 42 -- a slot and the space beside it
-local skins, joined, quiet = {}, false, {}
+local KEYS = G("KEYRING_CONTAINER") or -2
+local PARTS = { { REAGENTS, "Reagents" }, { KEYS, "Keys" } } -- what goes under the other bags, in this order
+local skins, joined, quiet, raised = {}, false, {}, {} -- raised: the windows that are a part of the big one now
 
 local function frames() -- all of its windows for bags
 	local l = { G("ContainerFrameCombinedBags") }
@@ -16,10 +18,10 @@ local function frames() -- all of its windows for bags
 	return l
 end
 local function id(f) return H.Try(f.GetID, f) or 0 end
-local function reagents() -- the window that has the reagent bag now
+local function window(bag) -- the one that has this bag now
 	for i = 1, 13 do
 		local f = G("ContainerFrame" .. i)
-		if f and f:IsShown() and id(f) == REAGENTS then return f end
+		if f and f:IsShown() and id(f) == bag then return f end
 	end
 end
 local function free(from, to)
@@ -69,7 +71,7 @@ local function slots(f)
 	if s then
 		local whole = f == G("ContainerFrameCombinedBags")
 		s.count:SetText(whole and free(0, 4) .. " free" or free(id(f), id(f)) .. " free")
-		s.more.n:SetText(free(REAGENTS, REAGENTS) .. " free")
+		for i, d in ipairs(PARTS) do s.more[i].n:SetText(free(d[1], d[1]) .. " free") end
 	end
 end
 
@@ -93,15 +95,18 @@ local function dress(f)
 		s.title:SetPoint("LEFT", s.head, "TOPLEFT", 37, -20)
 		s.count = UI.Text(s.head, "", { size = 11, weight = "medium", color = { .72, .78, .82 } })
 		s.count:SetPoint("LEFT", s.title, "RIGHT", 7, 0)
-		-- the line over the reagents, where they belong to it
-		s.more = CreateFrame("Frame", nil, f)
-		s.more:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 8, 2)
-		s.more:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 2)
-		s.more:SetHeight(18)
-		s.more.t = UI.Text(s.more, "Reagents", { size = 12, weight = "bold", color = "white" })
-		s.more.t:SetPoint("LEFT", s.more, "LEFT", 2, -1)
-		s.more.n = UI.Text(s.more, "", { size = 11, weight = "medium", color = { .72, .78, .82 } })
-		s.more.n:SetPoint("LEFT", s.more.t, "RIGHT", 7, 0)
+		-- the lines over the reagents and the keys, where they belong to it
+		s.more = {}
+		for i, d in ipairs(PARTS) do
+			local m = CreateFrame("Frame", nil, f)
+			m:SetHeight(18)
+			m.t = UI.Text(m, d[2], { size = 12, weight = "bold", color = "white" })
+			m.t:SetPoint("LEFT", m, "LEFT", 2, -1)
+			m.n = UI.Text(m, "", { size = 11, weight = "medium", color = { .72, .78, .82 } })
+			m.n:SetPoint("LEFT", m.t, "RIGHT", 7, 0)
+			m:Hide()
+			s.more[i] = m
+		end
 		s.foot = CreateFrame("Frame", nil, f) -- for the coins, under them
 		s.foot:SetHeight(18)
 		if type(f.UpdateItems) == "function" then hooksecurefunc(f, "UpdateItems", function() slots(f) end) end
@@ -157,7 +162,7 @@ end
 -- its own title and buttons sleep while it is a part of the other
 local function hush(f, on)
 	for _, c in ipairs({ f:GetChildren() }) do
-		local ours = skins[f] and (c == skins[f].pane or c == skins[f].head or c == skins[f].more or c == skins[f].foot)
+		local ours = skins[f] and (c == skins[f].pane or c == skins[f].head or c == skins[f].more[1] or c == skins[f].more[2] or c == skins[f].foot)
 		if not (c.GetBagID and c.icon) and not ours and c.EnableMouse and c.IsMouseEnabled then
 			if on and quiet[c] == nil then quiet[c] = { H.Try(c.IsMouseEnabled, c) and true or false, c:GetAlpha() } c:EnableMouse(false) c:SetAlpha(0)
 			elseif not on and quiet[c] then c:EnableMouse(quiet[c][1]) c:SetAlpha(quiet[c][2]) quiet[c] = nil end
@@ -186,31 +191,42 @@ local function dock() -- how high our bars reach on the right
 end
 function layout()
 	if not H.running.bags then return end
-	local all, r = G("ContainerFrameCombinedBags"), reagents()
+	local all = G("ContainerFrameCombinedBags")
 	if (all and all.IsProtected and all:IsProtected()) and InCombatLockdown() then return end
-	local was = joined
-	joined = all and all:IsShown() and r and type(r.Items) == "table" and #r.Items > 0 or false
-	for _, f in ipairs(frames()) do if skins[f] and f ~= r then hush(f, false) end end
-	local below = 0
-	if r and skins[r] then
-		hush(r, joined)
-		if joined then
-			r:SetFrameStrata("HIGH") -- (whichever of the two you clicked last lies above the other: this one has to)
-			local rows = grid(r, 10, 8, 0)
-			r:SetSize(all:GetWidth(), rows * STEP)
-			below = rows * STEP + 28
-		else
-			r:SetFrameStrata("MEDIUM")
-			if was then
-				local rows = grid(r, 4, 7, 9)
-				r:SetSize(178, rows * STEP - 5 + 57)
+	joined = false
+	local below, now = 0, {} -- how far it goes on under the big window; the windows that are a part of it
+	for i, d in ipairs(PARTS) do
+		local f, m = window(d[1]), skins[all] and skins[all].more[i]
+		local here = all and all:IsShown() and m and f and skins[f] and type(f.Items) == "table" and #f.Items > 0
+		if here then
+			if joined then below = below + 24 end
+			m:ClearAllPoints()
+			m:SetPoint("BOTTOMLEFT", all, "BOTTOMLEFT", 8, 2 - below)
+			m:SetPoint("BOTTOMRIGHT", all, "BOTTOMRIGHT", -8, 2 - below)
+			hush(f, true)
+			f:SetFrameStrata("HIGH") -- (whichever of them you clicked last lies above the others: these have to)
+			local rows = grid(f, 10, 8, 0)
+			f:SetSize(all:GetWidth(), rows * STEP)
+			joined, now[f], raised[f] = true, -below, true
+			below = below + rows * STEP
+		end
+		if m then m:SetShown(here and true or false) end
+	end
+	if joined then below = below + 28 end
+	for f in pairs(raised) do
+		if not now[f] then -- a window of its own again
+			raised[f] = nil
+			hush(f, false)
+			f:SetFrameStrata("MEDIUM")
+			if f:IsShown() then
+				local rows = grid(f, 4, 7, 9)
+				f:SetSize(178, rows * STEP - 5 + 57)
 			end
 		end
 	end
 	for f, s in pairs(skins) do
 		if f ~= "field" and f:IsShown() then
 			local more = joined and f == all
-			s.more:SetShown(more)
 			s.pane:ClearAllPoints()
 			s.pane:SetPoint("TOPLEFT", f, "TOPLEFT", -4, 2)
 			s.pane:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 4, more and -below or -4)
@@ -230,14 +246,10 @@ function layout()
 				if fits < k then x = x * k / fits k = fits f:SetScale(k) end
 				f:ClearAllPoints()
 				f:SetPoint(p, rel, rp, x, y / k + add)
-			elseif joined and f == r then
+			elseif now[f] then
 				f:SetScale(all:GetScale())
 				f:ClearAllPoints()
-				f:SetPoint("TOPRIGHT", all, "BOTTOMRIGHT", 0, 0)
-			elseif joined and rel == r then -- the keys, which hung on the reagents
-				f:SetScale(all:GetScale())
-				f:ClearAllPoints()
-				f:SetPoint("BOTTOMRIGHT", all, "BOTTOMLEFT", -14, -below)
+				f:SetPoint("TOPRIGHT", all, "BOTTOMRIGHT", 0, now[f])
 			end
 		end
 	end
@@ -253,9 +265,13 @@ H.BagsJoined = function() return joined end
 -- Over each button of the bar lies one of ours that presses the game's own buttons for you. So it is the game that opens the bags, not an addon,
 -- and what is in them can be used as ever.
 local PACK, REAGENT = "MainMenuBarBackpackButton", "CharacterReagentBag0Slot"
-local BAGS = { PACK, "CharacterBag0Slot", "CharacterBag1Slot", "CharacterBag2Slot", "CharacterBag3Slot", REAGENT }
+local RING = "KeyRingButton"
+local BAGS = { { PACK, 0 }, { "CharacterBag0Slot", 1, true }, { "CharacterBag1Slot", 2, true }, { "CharacterBag2Slot", 3, true }, { "CharacterBag3Slot", 4, true }, { REAGENT, REAGENTS }, { RING, KEYS } } -- true: the backpack's window has it
 local covers, ears = {}, CreateFrame("Frame")
-local function has(bag) return C_Container and (H.Try(C_Container.GetContainerNumSlots, bag) or 0) > 0 end
+local function has(bag)
+	if bag == KEYS then return G(RING) and G(RING):IsShown() and H.Try(G("GetCVarBool"), "showKeyring") and (H.Try(G("GetKeyRingSize")) or 0) > 0 end
+	return C_Container and (H.Try(C_Container.GetContainerNumSlots, bag) or 0) > 0
+end
 local function press() -- which of the game's buttons are to be pressed now
 	local open, shut = {}, {}
 	local one = H.Try(G("GetCVarBool"), "combinedBags")
@@ -266,8 +282,8 @@ local function press() -- which of the game's buttons are to be pressed now
 	end
 	local all = G("ContainerFrameCombinedBags")
 	if one then shown[0] = all and all:IsShown() or nil end
-	for i, n in ipairs(BAGS) do
-		if (i == 1 or i == #BAGS or not one) and has(i - 1) then local l = shown[i - 1] and open or shut l[#l + 1] = n end
+	for _, b in ipairs(BAGS) do
+		if not (one and b[3]) and has(b[2]) then local l = shown[b[2]] and open or shut l[#l + 1] = b[1] end
 	end
 	if #open == 0 then return shut end
 	return not one and shown[0] and { PACK } or open -- (without the one window the backpack closes the others with it)
@@ -283,8 +299,8 @@ function aim()
 end
 local function cover()
 	if InCombatLockdown() then return end
-	for _, n in ipairs(BAGS) do
-		local b = G(n)
+	for _, d in ipairs(BAGS) do
+		local n, b = d[1], G(d[1])
 		if b and not covers[n] then
 			local c = CreateFrame("Button", nil, b, "SecureActionButtonTemplate")
 			c:SetAllPoints(b)
@@ -295,8 +311,8 @@ local function cover()
 			c:SetAttribute("shift-macrotext*", "/click " .. n) -- as the game has it
 			if c.SetPropagateMouseMotion then c:SetPropagateMouseMotion(true) end -- its tooltip, and the light under the mouse
 			c:RegisterForDrag("LeftButton")
-			c:SetScript("OnDragStart", function() if n ~= PACK and G("PickupBagFromSlot") then PickupBagFromSlot(b:GetID()) end end)
-			c:SetScript("OnReceiveDrag", function() if n == PACK then PutItemInBackpack() else PutItemInBag(b:GetID()) end end)
+			c:SetScript("OnDragStart", function() if n ~= PACK and n ~= RING and G("PickupBagFromSlot") then PickupBagFromSlot(b:GetID()) end end)
+			c:SetScript("OnReceiveDrag", function() if n == PACK then PutItemInBackpack() elseif n == RING then if CursorHasItem() then PutKeyInKeyRing() end else PutItemInBag(b:GetID()) end end)
 			covers[n] = c
 		end
 	end
@@ -312,7 +328,7 @@ local function draw()
 	layout()
 end
 H.Part({
-	id = "bags", name = "Bags", about = "One window, reagents too", glyph = "bag",
+	id = "bags", name = "Bags", about = "One window, reagents and keys too", glyph = "bag",
 	on = function()
 		if not G("ContainerFrame1") or not hooksecurefunc then return false end
 		H.running.bags = true
@@ -330,15 +346,15 @@ H.Part({
 		H.running.bags = nil
 		ears:UnregisterAllEvents()
 		for _, c in pairs(covers) do c:Hide() end
-		local r = reagents()
 		joined = false
 		for _, f in ipairs(frames()) do
 			hush(f, false)
 			local s = skins[f]
-			if s then s.pane:Hide() s.head:Hide() s.more:Hide() coins(f) end
+			if s then s.pane:Hide() s.head:Hide() for _, m in ipairs(s.more) do m:Hide() end coins(f) end
 			for _, b in ipairs(type(f.Items) == "table" and f.Items or {}) do if H.skins[b] then H.skins[b].icon:SetAlpha(1) end end
 		end
-		if r then r:SetFrameStrata("MEDIUM") end
+		for f in pairs(raised) do f:SetFrameStrata("MEDIUM") end
+		raised = {}
 		for _, t in pairs(rings) do t:Hide() end
 		for t, m in pairs(trimmed) do t:RemoveMaskTexture(m) end
 		trimmed = {}

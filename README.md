@@ -14,4 +14,4 @@ GPL-2.0-only. Copyright (C) 2026 boyaloxer.
 
 On the frames: shields, heals on their way and what swallows them, what the spell you are casting will cost, threat as the color of the ring, and small signs for leader, role, PvP, rest, ready checks, raid group and quest bosses. Not shown, though the game's own frames have it: the trail of health just lost, and the countdown of the PvP flag. Party, raid and boss frames are not touched.
 
-The bags are one window: with the game's option for combined bags on, the reagent bag joins the others. A click on any bag of the bar opens all of them, and the next closes them. The arrows that turn the main bar to another page are gone. Combo points are five drops of glass around the corner of your target.
+The bags are one window: with the game's option for combined bags on, the reagent bag and the keys join the others. A click on any bag of the bar opens all of them, and the next closes them. The arrows that turn the main bar to another page are gone. Combo points are five drops of glass around the corner of your target.
