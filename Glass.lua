@@ -53,7 +53,8 @@ function H.Glass(part, b, empty)
 	s.under:SetShown(empty and true or false)
 	for _, k in ipairs(ART) do if b[k] then H.Fade(part, b[k]) end end
 	H.Fade(part, b.GetNormalTexture and b:GetNormalTexture())
-	H.Font(part, b.HotKey) H.Font(part, b.Count or b.count) H.Font(part, b.Duration or b.duration)
+	-- the keys keep the game's letters: it shows a dot there that ours haven't got
+	H.Font(part, b.Count or b.count) H.Font(part, b.Duration or b.duration)
 	return s
 end
 function H.Unglass(part)

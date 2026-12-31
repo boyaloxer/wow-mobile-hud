@@ -33,7 +33,7 @@ function CreateFrame(kind,...)
 end
 local function own(name,x,y,w,h,k) local f=make('Button',name,UIParent) _G[name]=f f:SetSize(w,h) f:SetPoint('TOPLEFT',UIParent,'TOPLEFT',x,-y)
   for _,p in ipairs({'Container','Content'}) do f[name..p]=make('Frame',nil,f) f[name..p]:SetAllPoints(f) end
-  local t=f[name..'Container']:CreateTexture() t:SetSize(k,68) t:SetPoint('TOPLEFT',f,'TOPLEFT',18,-16) f[name..'Container'].FrameTexture=t f:Show() return f end
+  local t=f[name..'Container']:CreateTexture() t:SetSize(k,68) t:SetPoint('TOPLEFT',f,'TOPLEFT',18,name=='PlayerFrame' and -16 or -18) f.Selection=make('Frame',nil,f) f.Selection:SetSize(195,69) f.Selection:SetPoint('TOPLEFT',f,'TOPLEFT',18,-16) f.Selection:Hide() f[name..'Container'].FrameTexture=t f:Show() return f end
 own('PlayerFrame',400,560,232,100,198) own('TargetFrame',700,560,232,100,194) TargetFrame:Hide()
 MinimapCluster=make('Frame','MinimapCluster',UIParent) MinimapCluster:SetAllPoints(Minimap)
 MinimapCluster.BorderTop=make('Frame',nil,MinimapCluster) MinimapCluster.BorderTop:SetSize(140,17) MinimapCluster.BorderTop:SetPoint('BOTTOM',Minimap,'TOP',0,-2)
@@ -99,7 +99,9 @@ check(s, "nothing of ours is written into a button", "(function() for k in pairs
 check(s, "buffs and chat", "H.running.buffs and H.running.chat and H.skins[BuffFrame.auraFrames[2]].on and not ChatFrame1Background:IsVisible() and ChatFrame1Tab.Left:GetAlpha()==0")
 s.do(MOB + "SIM.go(.2)"); shot(s, "5-everything")
 s.do("SIM.combat=true ActionButton1.NormalTexture:SetAlpha(1) SIM.fire('UPDATE_BONUS_ACTIONBAR') SIM.go(1)"); check(s, "in a fight the bars are left alone", "ActionButton1.NormalTexture:GetAlpha()==1"); s.do("SIM.combat=false SIM.fire('PLAYER_REGEN_ENABLED')"); check(s, "and put right after it", "ActionButton1.NormalTexture:GetAlpha()==0")
-s.do("for _,k in ipairs({'bars','buffs','chat'}) do A.db[k]=false end H.Apply()"); check(s, "off: as the game had them", "ActionButton1.NormalTexture:GetAlpha()==1 and ActionButton1.icon.mask==ActionButton1.IconMask and ActionButton1.HotKey:GetFont():find('ARIALN') and not H.panes.MainActionBar:IsShown() and ChatFrame1Background:IsVisible() and ChatFrame1Tab.Left:GetAlpha()==1")
+s.do("for _,k in ipairs({'bars','buffs','chat'}) do A.db[k]=false end H.Apply()"); check(s, "off: as the game had them", "ActionButton1.NormalTexture:GetAlpha()==1 and ActionButton1.icon.mask==ActionButton1.IconMask and not H.panes.MainActionBar:IsShown() and ChatFrame1Background:IsVisible() and ChatFrame1Tab.Left:GetAlpha()==1")
+s = new(); s.do(MOB); check(s, "both fill the box of Edit Mode, so they are level", "(function() for i,f in ipairs({PlayerFrame,TargetFrame}) do local a,b={f.Selection:Rect()},{H.frames[i]:Rect()} for k=1,4 do if math.abs(a[k]-b[k])>.01 then return false end end end return true end)()")
+check(s, "the keys keep the game's letters, which have the dot for the range", "ActionButton1.HotKey:GetFont():find('ARIALN')")
 # switches
 s = new(); s.do(MOB + "P.Phone.OpenApp('hud') SIM.go(1)"); check(s, "its page", "SIM.find('You and your target') and SIM.find('Minimap') and SIM.find('Quests')"); shot(s, "3-page")
 s.do("A.db.units=false A.db.map=false A.db.quests=false H.Apply() SIM.go(.2)"); check(s, "off: everything is the game's again", "PlayerFrame.PlayerFrameContainer:GetAlpha()==1 and not H.frames[1]:IsShown() and MinimapCluster.BorderTop:GetAlpha()==1 and select(2,MinimapZoneText:GetFont())==12 and MinimapZoneText:GetFont():find('FRIZQT') and ObjectiveTrackerFrame:GetParent()==RIGHT and ObjectiveTrackerFrame:IsVisible() and not H.card:IsShown()"); shot(s, "4-off")

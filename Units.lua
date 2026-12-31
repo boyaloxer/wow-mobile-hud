@@ -4,7 +4,8 @@
 local _, H = ...
 if H.old then return end
 local app, UI = H.app, WoWMobile.UI
-local W, HIGH, BAR, X = 196, 58, 124, 60
+-- the size of the box Edit Mode draws around either frame: the glass fills it, so what lines up there lines up here
+local W, HIGH, BAR, X = 195, 69, 116, 66
 local AT = "Interface\\AddOns\\WoWMobile_HUD\\"
 local GREEN, GRAY = { .24, .78, .42 }, { .55, .55, .55 }
 local REACTION = { { .9, .26, .22 }, { .9, .26, .22 }, { .95, .5, .2 }, { .96, .8, .25 } } -- hated to neutral; friends are green
@@ -37,16 +38,19 @@ end
 local function build(unit, host, art, flip)
 	local f = CreateFrame("Frame", nil, host)
 	f:SetSize(W, HIGH)
-	f:SetPoint("TOP", art or host, "TOP", 0, art and 0 or -18)
+	local box = host.Selection -- (the game's artwork lies differently in the two)
+	if type(box) == "table" and (H.Try(box.GetWidth, box) or 0) > 100 then f:SetPoint("CENTER", box, "CENTER", 0, 0)
+	else f:SetPoint("TOP", art or host, "TOP", 0, art and 0 or -18) end
 	f:SetFrameLevel(host:GetFrameLevel() + 4)
+	f.flip = flip
 	f.unit, f.x = unit, flip and W - X - BAR or X
 	UI.Over(f, 22)
-	local px = flip and W - 30 or 30
+	local px = flip and W - 34.5 or 34.5
 	f.face = f:CreateTexture(nil, "ARTWORK")
-	f.face:SetSize(44, 44)
+	f.face:SetSize(51, 51)
 	f.face:SetPoint("CENTER", f, "TOPLEFT", px, -HIGH / 2)
 	masked(f, f.face, "Interface\\AddOns\\WoWMobile\\Media\\circle"):SetAllPoints(f.face)
-	f.ring = UI.GlassRing(f, 47)
+	f.ring = UI.GlassRing(f, 55)
 	f.ring:SetPoint("CENTER", f.face, "CENTER", 0, 0)
 	f.mark = f:CreateTexture(nil, "OVERLAY", nil, 6) -- skull, cross...
 	f.mark:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
@@ -54,14 +58,14 @@ local function build(unit, host, art, flip)
 	f.mark:SetPoint("CENTER", f.face, "TOP", 0, 0)
 	f.badge = CreateFrame("Frame", nil, f)
 	f.badge:SetSize(24, 15)
-	f.badge:SetPoint("CENTER", f.face, "BOTTOM", flip and 14 or -14, 4)
+	f.badge:SetPoint("CENTER", f.face, "BOTTOM", flip and 17 or -17, 5)
 	f.badge:SetFrameLevel(f:GetFrameLevel() + 6)
 	UI.Box(f.badge, 7, { .03, .05, .06 }, .92)
 	f.badge.t = UI.Text(f.badge, "", { size = 10, weight = "bold", color = "white", justify = "CENTER" })
 	f.badge.t:SetPoint("CENTER")
-	f.title = UI.Text(f, "", { size = 12, weight = "bold", color = "white", width = BAR + 6 })
-	f.title:SetPoint("LEFT", f, "TOPLEFT", f.x, -15)
-	f.health, f.power = bar(f, 25, 12, "bar"), bar(f, 41, 7, "bar_thin")
+	f.title = UI.Text(f, "", { size = 13, weight = "bold", color = "white", width = BAR })
+	f.title:SetPoint("LEFT", f, "TOPLEFT", f.x, -19)
+	f.health, f.power = bar(f, 30, 14, "bar"), bar(f, 49, 8, "bar_thin")
 	local over = CreateFrame("Frame", nil, f) -- the number lies on the bar
 	over:SetAllPoints(f.health)
 	over:SetFrameLevel(f.health:GetFrameLevel() + 3)
@@ -119,6 +123,7 @@ local function all(f)
 	f.badge:SetWidth(math.max(22, f.badge.t:GetStringWidth() + 10))
 	f.badge:SetShown(n ~= nil and n ~= 0)
 	pcall(SetPortraitTexture, f.face, u)
+	if f.flip then f.face:SetTexCoord(1, 0, 0, 1) end -- the two look at each other
 	local c = colour(u)
 	f.health:SetStatusBarColor(c[1], c[2], c[3])
 	local mark = H.Try(GetRaidTargetIndex, u)
