@@ -262,8 +262,8 @@ local function power(f)
 end
 -- Combo points, as the game has them: five drops around the upper corner by the picture of your target, filled from above. They follow the edge of the
 -- glass a little outside it, so they lie over nothing. Each is a bar of its own from one point to the next, so a hidden number fills them too
-local DROP, AWAY, APART, CORNER = 13, 9, 14.5, 22 -- how large, how far from the edge, from one to the next; and the corner of the glass
-local CIRCLE = "Interface\\AddOns\\WoWMobile\\Media\\circle"
+local DROP, AWAY, APART, CORNER = 14, 9, 14.5, 22 -- how large, how far from the edge, from one to the next; and the corner of the glass
+local HERE = "Interface\\AddOns\\WoWMobile_HUD\\"
 local function around(i) -- where the drop lies, from the upper left of the frame
 	local r = CORNER + AWAY
 	local turn = r * math.pi / 2 -- the way around the corner; what it is too short for goes on straight at both ends
@@ -281,20 +281,31 @@ local function points(f)
 			d:SetSize(DROP, DROP)
 			d:SetPoint("CENTER", f, "TOPLEFT", around(i))
 			local under = d:CreateTexture(nil, "BACKGROUND")
-			under:SetTexture(CIRCLE)
-			under:SetVertexColor(.035, .06, .075, .8)
+			under:SetTexture(HERE .. "socket")
 			under:SetAllPoints(d)
 			d.bar = CreateFrame("StatusBar", nil, d)
-			d.bar:SetSize(DROP - 3, DROP - 3)
+			d.bar:SetSize(DROP - 1, DROP - 1)
 			d.bar:SetPoint("CENTER")
-			d.bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-			d.bar:SetStatusBarColor(.93, .2, .17)
-			masked(d.bar, d.bar:GetStatusBarTexture(), CIRCLE):SetAllPoints(d.bar)
+			d.bar:SetStatusBarTexture(HERE .. "gem")
 			d.bar:SetMinMaxValues(i - 1, i)
-			local over = CreateFrame("Frame", nil, d) -- the edge of the glass lies over the color
-			over:SetAllPoints(d)
-			over:SetFrameLevel(d.bar:GetFrameLevel() + 1)
-			UI.GlassRing(over, DROP + 1):SetPoint("CENTER")
+			-- the light when a point arrives: it grows out of the drop and is gone
+			d.flare = CreateFrame("Frame", nil, d)
+			d.flare:SetPoint("CENTER")
+			d.flare:SetFrameLevel(d.bar:GetFrameLevel() + 1)
+			d.flare:Hide()
+			local light = d.flare:CreateTexture(nil, "OVERLAY")
+			light:SetTexture(HERE .. "flare")
+			light:SetBlendMode("ADD")
+			light:SetAllPoints(d.flare)
+			d.flare:SetScript("OnShow", function(self) self.t = 0 self:SetSize(DROP, DROP) self:SetAlpha(1) end)
+			d.flare:SetScript("OnUpdate", function(self, dt)
+				self.t = self.t + dt
+				local k = self.t / .4
+				if k >= 1 then return self:Hide() end
+				local size = DROP * (1 + 1.5 * (1 - (1 - k) ^ 3))
+				self:SetSize(size, size)
+				self:SetAlpha((1 - k) ^ 1.5)
+			end)
 			f.gems[i] = d
 		end
 	end
@@ -304,7 +315,10 @@ local function points(f)
 	for i, d in ipairs(f.gems) do
 		d:SetShown(shown and i <= most or false)
 		if shown then d.bar:SetValue(n) end
+		-- (not for the points that were there when you chose this target)
+		if shown and f.had and H.Read(n) and i <= n and i > f.had then d.flare:Hide() d.flare:Show() end
 	end
+	f.had = ok and H.Read(n) or nil
 end
 local function combo() if frames[2] and frames[2]:IsVisible() then points(frames[2]) end end
 -- a cast begins, or one ends. Something instant in the middle of a cast changes nothing
@@ -434,7 +448,8 @@ H.Part({
 		on("UNIT_POWER_UPDATE UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER", power)
 		on("UNIT_NAME_UPDATE UNIT_LEVEL UNIT_PORTRAIT_UPDATE UNIT_FACTION UNIT_FLAGS UNIT_CONNECTION UNIT_CLASSIFICATION_CHANGED", all)
 		local function whole() each(all) end
-		for e in ("PLAYER_TARGET_CHANGED COMBO_TARGET_CHANGED PLAYER_FOCUS_CHANGED PLAYER_LEVEL_UP PORTRAITS_UPDATED RAID_TARGET_UPDATE PLAYER_REGEN_DISABLED PLAYER_ALIVE PLAYER_UNGHOST PLAYER_DEAD PLAYER_UPDATE_RESTING PLAYER_FLAGS_CHANGED GROUP_ROSTER_UPDATE PARTY_LEADER_CHANGED PLAYER_ROLES_ASSIGNED UNIT_THREAT_SITUATION_UPDATE UNIT_THREAT_LIST_UPDATE"):gmatch("%S+") do app:RegisterEvent(e, whole) end
+		app:RegisterEvent("PLAYER_TARGET_CHANGED", function() if frames[2] then frames[2].had = nil end whole() end)
+		for e in ("COMBO_TARGET_CHANGED PLAYER_FOCUS_CHANGED PLAYER_LEVEL_UP PORTRAITS_UPDATED RAID_TARGET_UPDATE PLAYER_REGEN_DISABLED PLAYER_ALIVE PLAYER_UNGHOST PLAYER_DEAD PLAYER_UPDATE_RESTING PLAYER_FLAGS_CHANGED GROUP_ROSTER_UPDATE PARTY_LEADER_CHANGED PLAYER_ROLES_ASSIGNED UNIT_THREAT_SITUATION_UPDATE UNIT_THREAT_LIST_UPDATE"):gmatch("%S+") do app:RegisterEvent(e, whole) end
 		-- a ready check: the answers stay for a moment after it, as the game does it
 		for e in ("READY_CHECK READY_CHECK_CONFIRM"):gmatch("%S+") do app:RegisterEvent(e, function() for _, f in ipairs(frames) do f.ready = ask("GetReadyCheckStatus", f.unit) end whole() end) end
 		app:RegisterEvent("READY_CHECK_FINISHED", function() app:After(6, function() for _, f in ipairs(frames) do f.ready = nil end whole() end) end)

@@ -18,7 +18,7 @@ do
 	local s = (tonumber(high) or 1080) < 1764 and "_s" or "" -- the size the phone takes on a screen like this one
 	host:Hide()
 	for _, f in ipairs({ MEDIA .. "circle", MEDIA .. "round" .. s, MEDIA .. "glyphs" .. s, MEDIA .. "glass\\tile_mask", MEDIA .. "glass\\icon", MEDIA .. "glass\\shade_card", MEDIA .. "glass\\shade_small",
-		MEDIA .. "glass\\card" .. s, MEDIA .. "glass\\round" .. s, MEDIA .. "glass\\small" .. s, AT .. "bar", AT .. "bar_thin", AT .. "glow", AT .. "ring", AT .. "row" }) do
+		MEDIA .. "glass\\card" .. s, MEDIA .. "glass\\round" .. s, MEDIA .. "glass\\small" .. s, AT .. "bar", AT .. "bar_thin", AT .. "glow", AT .. "ring", AT .. "row", AT .. "gem", AT .. "socket", AT .. "flare" }) do
 		local t = host:CreateTexture()
 		if t.SetBlockingLoadsRequested then t:SetBlockingLoadsRequested(true) end -- wait for it
 		t:SetTexture(f)
@@ -104,7 +104,7 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.14", author = "boyaloxer", tablet = true, early = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.15", author = "boyaloxer", tablet = true, early = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
