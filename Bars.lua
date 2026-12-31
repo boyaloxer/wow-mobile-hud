@@ -1,0 +1,62 @@
+-- Copyright (C) 2026 boyaloxer
+-- SPDX-License-Identifier: GPL-2.0-only
+-- The action bars, the menu and the bags in glass, and the bar of experience under it
+local _, H = ...
+if H.old then return end
+local app = H.app
+local BARS = { { "ActionButton", "MainActionBar", 12 }, { "MultiBarBottomLeftButton", "MultiBarBottomLeft", 12 }, { "MultiBarBottomRightButton", "MultiBarBottomRight", 12 }, { "MultiBarRightButton", "MultiBarRight", 12 }, { "MultiBarLeftButton", "MultiBarLeft", 12 },
+	{ "MultiBar5Button", "MultiBar5", 12 }, { "MultiBar6Button", "MultiBar6", 12 }, { "MultiBar7Button", "MultiBar7", 12 }, { "PetActionButton", "PetActionBar", 10 }, { "StanceButton", "StanceBar", 10 } }
+local G = function(n) return rawget(_G, n) end
+
+local function art(bar) -- the metal around a bar
+	for _, k in ipairs({ "BorderArt", "BackgroundArt", "EndCaps" }) do H.Fade("bars", bar[k]) end
+	for _, k in ipairs({ "HorizontalDividersPool", "VerticalDividersPool" }) do
+		local pool = bar[k]
+		if type(pool) == "table" and pool.EnumerateActive then for d in pool:EnumerateActive() do H.Fade("bars", d) end end
+	end
+end
+local function draw()
+	if InCombatLockdown() then return end
+	for _, d in ipairs(BARS) do
+		local bar = G(d[2]) or d[2] == "MainActionBar" and G("MainMenuBar")
+		if bar and bar.GetLeft then
+			local list = {}
+			for i = 1, d[3] do
+				local b = G(d[1] .. i)
+				if b then H.Glass("bars", b, true) list[#list + 1] = b end
+			end
+			art(bar)
+			H.Pane("bars", d[2], bar, list)
+		end
+	end
+	local bags, list = G("BagsBar"), {}
+	if bags then
+		art(bags)
+		for _, n in ipairs({ "MainMenuBarBackpackButton", "CharacterBag0Slot", "CharacterBag1Slot", "CharacterBag2Slot", "CharacterBag3Slot", "CharacterReagentBag0Slot", "KeyRingButton" }) do
+			local b = G(n)
+			if b then H.Glass("bars", b, true) list[#list + 1] = b end
+		end
+		H.Pane("bars", "BagsBar", bags, list)
+	end
+	local menu = G("MicroMenu")
+	if menu then
+		art(menu)
+		if G("MicroMenuContainer") then art(MicroMenuContainer) end
+		H.Pane("bars", "MicroMenu", menu, { menu })
+	end
+	for _, n in ipairs({ "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }) do
+		local c = G(n)
+		if c then H.Fade("bars", c.BarFrameTexture) art(c) end
+	end
+end
+H.Part({
+	id = "bars", name = "Action bars", about = "With the menu and the bags", glyph = "grid",
+	on = function()
+		if not G("ActionButton1") then return false end
+		draw()
+		local function soon() if not InCombatLockdown() then app:After(.3, function() if H.running.bars then draw() end end) end end
+		for e in ("EDIT_MODE_LAYOUTS_UPDATED ACTIONBAR_SHOWGRID ACTIONBAR_HIDEGRID UPDATE_SHAPESHIFT_FORMS PET_BAR_UPDATE PLAYER_SPECIALIZATION_CHANGED UPDATE_BONUS_ACTIONBAR UI_SCALE_CHANGED"):gmatch("%S+") do app:RegisterEvent(e, soon) end
+	end,
+	off = function() H.Unglass("bars") H.NoPanes("bars") end,
+	refresh = draw, peace = draw,
+})

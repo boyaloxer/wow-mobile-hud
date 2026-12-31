@@ -4,7 +4,7 @@
 local _, H = ...
 if H.old then return end
 local app, UI = H.app, WoWMobile.UI
-local W, TOP, MOST = 260, 40, 470
+local W, TOP, MOST = 280, 42, 500
 local card, away, home, due
 local rows = {}
 local GREEN, BLUE = { .35, .85, .5 }, { .5, .88, 1 }
@@ -54,7 +54,7 @@ local function row(i)
 	r.over:SetPoint("TOPLEFT", 6, -3)
 	r.over:SetPoint("BOTTOMRIGHT", -6, 2)
 	r.over:Hide()
-	r.title = UI.Text(r, "", { size = 13, weight = "medium", color = "white", width = W - 54 })
+	r.title = UI.Text(r, "", { size = 14, weight = "medium", color = "white", width = W - 54 })
 	r.title:SetPoint("TOPLEFT", 16, -9)
 	r.check = UI.Glyph(r, "check", 15, GREEN)
 	r.check:SetPoint("TOPRIGHT", -16, -9)
@@ -77,11 +77,11 @@ local function set(r, q)
 	r.id = q.id
 	r.title:SetText(q.title)
 	r.check:SetShown(q.done and true or false)
-	local y, list = 27, q.done and { { "Ready to turn in", "" } } or q.lines
+	local y, list = 29, q.done and { { "Ready to turn in", "" } } or q.lines
 	for i = 1, math.max(#list, #r.lines) do
 		local l, t = list[i], r.lines[i]
 		if not t then
-			t = { UI.Text(r, "", { size = 11, color = "white", width = W - 78, lines = 2 }), UI.Text(r, "", { size = 11, weight = "medium", color = "white", justify = "RIGHT", width = 44 }) }
+			t = { UI.Text(r, "", { size = 12, color = "white", width = W - 82, lines = 2 }), UI.Text(r, "", { size = 12, weight = "medium", color = "white", justify = "RIGHT", width = 44 }) }
 			r.lines[i] = t
 		end
 		t[1]:SetShown(l ~= nil) t[2]:SetShown(l ~= nil)
@@ -145,7 +145,7 @@ local function build()
 		app.db.at = { card:GetRight() - UIParent:GetRight(), card:GetTop() - UIParent:GetTop() }
 		place()
 	end)
-	UI.Text(card, "Quests", { size = 15, weight = "bold", color = "white" }):SetPoint("LEFT", card, "TOPLEFT", 16, -21)
+	UI.Text(card, "Quests", { size = 16, weight = "bold", color = "white" }):SetPoint("LEFT", card, "TOPLEFT", 16, -21)
 	card.count = UI.Text(card, "", { size = 13, color = { .8, .83, .85 }, justify = "RIGHT", width = 40 })
 	card.count:SetPoint("RIGHT", card, "TOPRIGHT", -16, -21)
 	card.more = UI.Text(card, "", { size = 11, color = { .8, .83, .85 }, justify = "CENTER", width = W - 32 })

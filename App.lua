@@ -2,7 +2,8 @@
 -- SPDX-License-Identifier: GPL-2.0-only
 -- Glass HUD: the game screen in the look of the phone. The game's own frames stay where they are and keep working: their clicks, debuffs, cast
 -- bars and places in Edit Mode. Only their artwork is made invisible, and ours lies over it. So everything can be turned off again at once.
---   Units.lua: your frame and your target's. Map.lua: the minimap. Quests.lua: the quests you follow.
+--   Glass.lua: a game icon under glass. Units.lua: your frame and your target's. Map.lua: the minimap. Quests.lua: the quests you follow.
+--   Bars.lua: the action bars, the menu and the bags. Buffs.lua, Chat.lua.
 local _, H = ...
 if not WoWMobile:Supports(6) then H.old = true return print("Glass HUD needs a newer WoW Mobile. Update that one too.") end
 local UI, AT = WoWMobile.UI, "Interface\\AddOns\\WoWMobile_HUD\\"
@@ -55,7 +56,7 @@ function H.Apply()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.1", author = "boyaloxer", tablet = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.2", author = "boyaloxer", tablet = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
@@ -83,7 +84,7 @@ app:AddScreen("main", {
 			end } })
 		end
 		body.put = scroll:Add(UI.Button(scroll.body, { text = "Put the quests back", style = "soft", onClick = function() app.db.at = nil if H.running.quests then H.parts.quests.refresh() end body.Draw() end }), 14)
-		scroll:Paragraph("Edit Mode moves your frame, your target and the minimap, as always. Drag the quests by their title.")
+		scroll:Paragraph("Edit Mode moves everything, as always. Only the quests are dragged by their title.")
 		function body.Draw()
 			for i, p in ipairs(H.parts) do body.rows[i]:Set({ sub = wanted(p) and p.missing and "Not in this version of the game." or p.about }) end
 			body.put:SetShown(app.db.at ~= nil)

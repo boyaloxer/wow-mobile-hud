@@ -53,6 +53,17 @@ local function q(id) for _,x in ipairs(QUESTS) do if x[1]==id then return x end 
 C_QuestLog={GetNumQuestWatches=function() return #QUESTS end,GetQuestIDForQuestWatchIndex=function(i) return QUESTS[i][1] end,GetTitleForQuestID=function(id) return q(id)[2] end,IsComplete=function(id) return q(id)[4] or false end,
   GetQuestObjectives=function(id) local o={} for i,l in ipairs(q(id)[3]) do o[i]={text=l[1],numFulfilled=l[2],numRequired=l[3],finished=l[2]>=l[3]} end return o end}
 function QuestMapFrame_OpenToQuestDetails(id) OPENED=id end
+NUM_CHAT_WINDOWS=1 local function word(f,t,s) local x=f:CreateFontString() x:SetFont('Fonts\\ARIALN.TTF',s,'OUTLINE') x:SetText(t) return x end
+MainActionBar=make('Frame','MainActionBar',UIParent) MainActionBar:SetSize(560,45) MainActionBar:SetPoint('BOTTOM',UIParent,'BOTTOM',0,14) MainActionBar.BorderArt=MainActionBar:CreateTexture() MainActionBar.EndCaps=make('Frame',nil,MainActionBar)
+for i=1,12 do local b=make('Button','ActionButton'..i,MainActionBar) _G['ActionButton'..i]=b b:SetSize(45,45) b:SetPoint('LEFT',MainActionBar,'LEFT',(i-1)*47,0)
+  b.icon=b:CreateTexture(nil,'BACKGROUND') b.icon:SetAllPoints(b) if i<11 then b.icon:SetTexture('Interface\\Icons\\hT'..(i-1)) else b.icon:Hide() end b.IconMask=b:CreateMaskTexture() b.icon:AddMaskTexture(b.IconMask)
+  b.NormalTexture=b:CreateTexture() b.NormalTexture:SetAllPoints(b) b.SlotBackground=b:CreateTexture(nil,'BACKGROUND') b.HotKey=word(b,'s-'..i,12) b.HotKey:SetPoint('TOPRIGHT',b,'TOPRIGHT',-4,-4) end
+BuffFrame=make('Frame','BuffFrame',UIParent) BuffFrame:SetSize(150,40) BuffFrame:SetPoint('TOPRIGHT',UIParent,'TOPRIGHT',-200,-12) BuffFrame.auraFrames={}
+for i=1,4 do local b=make('Button',nil,BuffFrame) b:SetSize(30,40) b:SetPoint('RIGHT',BuffFrame,'RIGHT',-(i-1)*36,0) b.Icon=b:CreateTexture() b.Icon:SetTexture('Interface\\Icons\\hF'..(i-1)) b.Icon:SetSize(30,30) b.Icon:SetPoint('TOP') b.Duration=word(b,'24 m',10) b.Duration:SetPoint('TOP',b.Icon,'BOTTOM',0,-2) BuffFrame.auraFrames[i]=b end
+ChatFrame1=make('Frame','ChatFrame1',UIParent) ChatFrame1.GetObjectType=function() return 'ScrollingMessageFrame' end ChatFrame1:SetSize(300,130) ChatFrame1:SetPoint('BOTTOMLEFT',UIParent,'BOTTOMLEFT',26,40) ChatFrame1Background=ChatFrame1:CreateTexture() ChatFrame1Background:SetAllPoints(ChatFrame1)
+for i,t in ipairs({'You receive loot: [Red Wolf Meat]','Quest accepted: Zanzil\'s Secret','Welcome to Booty Bay'}) do word(ChatFrame1,t,14):SetPoint('BOTTOMLEFT',ChatFrame1,'BOTTOMLEFT',2,(3-i)*18+4) end
+ChatFrame1Tab=make('Button','ChatFrame1Tab',UIParent) ChatFrame1Tab:SetSize(60,20) ChatFrame1Tab.Left=ChatFrame1Tab:CreateTexture() ChatFrame1Tab.Text=word(ChatFrame1Tab,'General',11)
+ChatFrame1EditBox=make('EditBox','ChatFrame1EditBox',ChatFrame1) ChatFrame1EditBox:SetSize(300,30) ChatFrame1EditBox:SetPoint('TOPLEFT',ChatFrame1,'BOTTOMLEFT',0,-2) ChatFrame1EditBoxLeft=ChatFrame1EditBox:CreateTexture()
 function target(t) U.target=t TargetFrame:SetShown(t~=nil) SIM.fire('PLAYER_TARGET_CHANGED') end
 """
 AD = ("WoWMobile", "WoWMobile_HUD")
@@ -78,7 +89,14 @@ s.do("HIDE=true target({name='Boss',hp=1,max=1,mp=1,mmax=1,level=1,react=1})"); 
 check(s, "quests: what can be handed in first, then in the game's order", "H.Quests()[1].title=='Akiris by the Bundle' and H.Quests()[2].title==\"Zanzil's Secret\" and #H.Quests()==5")
 check(s, "the count stands beside what to do, however the game writes it", "H.Quests()[2].lines[1][1]==\"Zanzil's Mixture\" and H.Quests()[2].lines[1][2]=='7/12' and H.Quests()[3].lines[1][1]=='Solid Sharpening Stone' and SIM.find('Ready to turn in')"); check(s, "what is done of it isn't listed", "#H.Quests()[4].lines==1")
 s.do("QUESTS[1][3][1]={'8/12 x',8,12} SIM.fire('QUEST_LOG_UPDATE') SIM.go(.5)"); check(s, "it follows", "SIM.find('8/12')"); s.do("SIM.press('The Sharpest of Blades')"); check(s, "a click opens it", "OPENED==2")
-s.do("for i=6,30 do QUESTS[i]={i,'Quest '..i,{{'0/9 Thing',0,9}}} end SIM.fire('QUEST_LOG_UPDATE') SIM.go(.5)"); check(s, "a long list ends in time", "H.card:GetHeight()<=505 and H.card.more:IsShown()"); shot(s, "2-long"); s.do("QUESTS={} SIM.fire('QUEST_LOG_UPDATE') SIM.go(.5)"); check(s, "none: no card", "H.card:GetAlpha()==0")
+s.do("for i=6,30 do QUESTS[i]={i,'Quest '..i,{{'0/9 Thing',0,9}}} end SIM.fire('QUEST_LOG_UPDATE') SIM.go(.5)"); check(s, "a long list ends in time", "H.card:GetHeight()<=535 and H.card.more:IsShown()"); shot(s, "2-long"); s.do("QUESTS={} SIM.fire('QUEST_LOG_UPDATE') SIM.go(.5)"); check(s, "none: no card", "H.card:GetAlpha()==0")
+# bars, buffs, chat
+s = new(); check(s, "the bars: the metal gone, the icon cut round, the button still the game's", "H.running.bars and ActionButton1.NormalTexture:GetAlpha()==0 and ActionButton1.icon.mask==H.skins[ActionButton1].mask and MainActionBar.BorderArt:GetAlpha()==0 and ActionButton1:IsVisible() and H.panes.MainActionBar:IsShown()")
+check(s, "nothing of ours is written into a button", "(function() for k in pairs(ActionButton1) do if tostring(k):lower():find('glass') or tostring(k)=='edge' then return false end end return true end)()")
+check(s, "buffs and chat", "H.running.buffs and H.running.chat and H.skins[BuffFrame.auraFrames[2]].on and not ChatFrame1Background:IsVisible() and ChatFrame1Tab.Left:GetAlpha()==0")
+s.do(MOB + "SIM.go(.2)"); shot(s, "5-everything")
+s.do("SIM.combat=true ActionButton1.NormalTexture:SetAlpha(1) SIM.fire('UPDATE_BONUS_ACTIONBAR') SIM.go(1)"); check(s, "in a fight the bars are left alone", "ActionButton1.NormalTexture:GetAlpha()==1"); s.do("SIM.combat=false SIM.fire('PLAYER_REGEN_ENABLED')"); check(s, "and put right after it", "ActionButton1.NormalTexture:GetAlpha()==0")
+s.do("for _,k in ipairs({'bars','buffs','chat'}) do A.db[k]=false end H.Apply()"); check(s, "off: as the game had them", "ActionButton1.NormalTexture:GetAlpha()==1 and ActionButton1.icon.mask==ActionButton1.IconMask and ActionButton1.HotKey:GetFont():find('ARIALN') and not H.panes.MainActionBar:IsShown() and ChatFrame1Background:IsVisible() and ChatFrame1Tab.Left:GetAlpha()==1")
 # switches
 s = new(); s.do(MOB + "P.Phone.OpenApp('hud') SIM.go(1)"); check(s, "its page", "SIM.find('You and your target') and SIM.find('Minimap') and SIM.find('Quests')"); shot(s, "3-page")
 s.do("A.db.units=false A.db.map=false A.db.quests=false H.Apply() SIM.go(.2)"); check(s, "off: everything is the game's again", "PlayerFrame.PlayerFrameContainer:GetAlpha()==1 and not H.frames[1]:IsShown() and MinimapCluster.BorderTop:GetAlpha()==1 and select(2,MinimapZoneText:GetFont())==12 and MinimapZoneText:GetFont():find('FRIZQT') and ObjectiveTrackerFrame:GetParent()==RIGHT and ObjectiveTrackerFrame:IsVisible() and not H.card:IsShown()"); shot(s, "4-off")
