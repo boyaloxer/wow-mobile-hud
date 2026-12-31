@@ -105,7 +105,7 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.24", author = "boyaloxer", tablet = true, early = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.25", author = "boyaloxer", tablet = true, early = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() H.Boss() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)

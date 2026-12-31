@@ -65,6 +65,24 @@ function pages(bar, on)
 	if not on then H.Fade("bars", p) end
 	for _, k in ipairs({ "UpButton", "DownButton" }) do if p[k] and p[k].EnableMouse then p[k]:EnableMouse(on) end end
 end
+-- Edit Mode makes the bar of experience no narrower than half its size: a little more than a row of buttons. Then it is made to fit the row, so the
+-- glass closes around both alike
+local fitted = {}
+local function size(c, k) -- and it stays where it is: how far it lies from its corner is counted in its own size
+	local was = c:GetScale()
+	if math.abs(was - k) < .001 then return end
+	local p, rel, rp, x, y = c:GetPoint(1)
+	c:SetScale(k)
+	if p and c:GetNumPoints() == 1 then c:SetPoint(p, rel, rp, x * was / k, y * was / k) end
+end
+local function fit(c)
+	local bar = G("MainActionBar") or G("MainMenuBar")
+	local w, row = H.Read(c:GetWidth()), bar and H.Read(bar:GetWidth())
+	if not w or not row or w <= 0 then return end
+	row = row * bar:GetEffectiveScale() / c:GetParent():GetEffectiveScale()
+	local k = row < w and row > w * .85 and row / w or nil
+	if k then fitted[c] = true size(c, k) elseif fitted[c] then fitted[c] = nil size(c, 1) end
+end
 local groups = {} -- for the glass behind them
 local function glass() H.Panes("bars", groups, 5) end
 local function draw()
@@ -101,7 +119,7 @@ local function draw()
 	end
 	for _, n in ipairs({ "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }) do
 		local c = G(n)
-		if c then H.Fade("bars", c.BarFrameTexture) art(c) groove(c) groups[#groups + 1] = { c } end
+		if c then fit(c) H.Fade("bars", c.BarFrameTexture) art(c) groove(c) groups[#groups + 1] = { c } end
 	end
 	glass()
 end
@@ -121,6 +139,7 @@ H.Part({
 		pages(G("MainActionBar"), true)
 		for _, g in pairs(signs) do g:Hide() end
 		for _, f in pairs(grooves) do f:Hide() end
+		for c in pairs(fitted) do fitted[c] = nil size(c, 1) end
 	end,
 	refresh = draw, peace = draw,
 })
