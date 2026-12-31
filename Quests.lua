@@ -15,7 +15,9 @@ local function fill(f, color, alpha)
 	t:SetVertexColor(color[1], color[2], color[3], alpha or 1)
 	return t
 end
--- -> { { id, title, done, lines = { { text, count } }, share = 0 to 1 or nil }, ... }: what can be handed in first
+-- -> { { id, title, done, lines = { { text, count } }, share = 0 to 1 or nil }, ... }: what can be handed in, then what is to do here, then the rest.
+-- Many that can be handed in become one entry with all their names, or they would push out what you are doing.
+local FEW = 2
 function H.Quests()
 	local Q, list = C_QuestLog, {}
 	for i = 1, H.Try(Q.GetNumQuestWatches) or 0 do
@@ -36,11 +38,22 @@ function H.Quests()
 			end
 			q.done = H.Try(Q.IsComplete, id) or H.Try(Q.ReadyForTurnIn, id) or not open and need > 0
 			q.share = not q.done and need > 1 and have / need or nil
-			list[#list + 1], q.n = q, i
+			list[#list + 1], q.n, q.here = q, i, H.Try(Q.IsOnMap, id) and true or false
 		end
 	end
-	table.sort(list, function(a, b) if (a.done and true or false) ~= (b.done and true or false) then return a.done and true or false end return a.n < b.n end)
-	return list
+	local all = #list
+	table.sort(list, function(a, b)
+		if (a.done and true or false) ~= (b.done and true or false) then return a.done and true or false end
+		if a.here ~= b.here then return a.here end
+		return a.n < b.n
+	end)
+	local n, names = 0, {}
+	for _, q in ipairs(list) do if q.done then n = n + 1 names[n] = q.title end end
+	if n > FEW then
+		for _ = 1, n do table.remove(list, 1) end
+		table.insert(list, 1, { title = n .. " ready to turn in", done = true, lines = { { table.concat(names, ", "), "" } }, many = true })
+	end
+	return list, all
 end
 
 local function row(i)
@@ -68,7 +81,7 @@ local function row(i)
 	r:SetScript("OnLeave", function(self) self.over:Hide() end)
 	r:SetScript("OnClick", function(self)
 		local open = rawget(_G, "QuestMapFrame_OpenToQuestDetails")
-		if open and not InCombatLockdown() then pcall(open, self.id) end
+		if open and self.id and not InCombatLockdown() then pcall(open, self.id) end
 	end)
 	rows[i] = r
 	return r
@@ -77,11 +90,11 @@ local function set(r, q)
 	r.id = q.id
 	r.title:SetText(q.title)
 	r.check:SetShown(q.done and true or false)
-	local y, list = 29, q.done and { { "Ready to turn in", "" } } or q.lines
+	local y, list = 29, q.done and not q.many and { { "Ready to turn in", "" } } or q.lines
 	for i = 1, math.max(#list, #r.lines) do
 		local l, t = list[i], r.lines[i]
 		if not t then
-			t = { UI.Text(r, "", { size = 12, color = "white", width = W - 82, lines = 2 }), UI.Text(r, "", { size = 12, weight = "medium", color = "white", justify = "RIGHT", width = 44 }) }
+			t = { UI.Text(r, "", { size = 12, color = "white", width = W - 82, lines = 3 }), UI.Text(r, "", { size = 12, weight = "medium", color = "white", justify = "RIGHT", width = 44 }) }
 			r.lines[i] = t
 		end
 		t[1]:SetShown(l ~= nil) t[2]:SetShown(l ~= nil)
@@ -89,7 +102,7 @@ local function set(r, q)
 			t[1]:SetText(l[1]) t[2]:SetText(l[2])
 			t[1]:SetPoint("TOPLEFT", r, "TOPLEFT", 16, -y)
 			t[2]:SetPoint("TOPRIGHT", r, "TOPRIGHT", -16, -y)
-			if q.done then t[1]:SetTextColor(GREEN[1], GREEN[2], GREEN[3]) else t[1]:SetTextColor(1, 1, 1, .75) end
+			if q.done and not q.many then t[1]:SetTextColor(GREEN[1], GREEN[2], GREEN[3]) else t[1]:SetTextColor(1, 1, 1, .75) end
 			y = y + t[1]:GetStringHeight() + 3
 		end
 	end
@@ -100,10 +113,12 @@ end
 local function draw()
 	due = nil
 	if not card or not card:IsShown() then return end
-	local list, y, shown = H.Quests(), TOP, 0
-	for i = 1, math.max(#list, #rows) do
+	local list, all = H.Quests()
+	local y, shown = TOP, 0
+	card.from = math.max(0, math.min(card.from or 0, #list - 1)) -- how far it was turned with the mouse wheel
+	for i = 1, math.max(#list - card.from, #rows) do
 		local r = rows[i] or row(i)
-		local q = list[i]
+		local q = list[i + card.from]
 		if q and shown == i - 1 then
 			set(r, q)
 			if y + r:GetHeight() <= MOST then
@@ -113,10 +128,11 @@ local function draw()
 		end
 		r:SetShown(shown == i)
 	end
-	card.count:SetText(#list)
-	card.more:SetShown(shown < #list)
-	card.more:SetText(#list - shown .. " more in your quest log")
-	if shown < #list then y = y + 22 end
+	card.count:SetText(all)
+	card.left = #list - card.from - shown
+	card.more:SetShown(card.left > 0 or card.from > 0)
+	card.more:SetText(card.left > 0 and "Scroll for " .. card.left .. " more" or "Scroll up for the first ones")
+	if card.more:IsShown() then y = y + 22 end
 	card:SetHeight(y + 6)
 	card:SetAlpha(#list > 0 and 1 or 0)
 end
@@ -133,6 +149,12 @@ local function build()
 	card:SetFrameStrata("LOW")
 	card:SetClampedToScreen(true)
 	card:SetMovable(true)
+	card:EnableMouseWheel(true)
+	card:SetScript("OnMouseWheel", function(_, d)
+		if d < 0 and card.left <= 0 or d > 0 and card.from == 0 then return end
+		card.from = card.from - d
+		draw()
+	end)
 	UI.Over(card, 20, .52)
 	local top = CreateFrame("Frame", nil, card) -- to drag it by
 	top:SetPoint("TOPLEFT") top:SetPoint("TOPRIGHT")
@@ -154,6 +176,19 @@ local function build()
 	away:Hide()
 	H.card = card
 end
+-- out of sight; in a fight only invisible, as nothing may be moved then
+local hiding
+function H.Hide()
+	local game = rawget(_G, "ObjectiveTrackerFrame")
+	if hiding or not game then return end
+	hiding = true
+	H.Fade("quests", game)
+	if not InCombatLockdown() and game:GetParent() ~= away then
+		card.parent = game:GetParent() or card.parent
+		game:SetParent(away)
+	end
+	hiding = nil
+end
 H.Part({
 	id = "quests", name = "Quests", about = "The ones you follow", glyph = "list",
 	on = function()
@@ -164,10 +199,15 @@ H.Part({
 		local right, top = game:GetRight(), game:GetTop()
 		local k = game:GetEffectiveScale() / UIParent:GetEffectiveScale()
 		home = right and top and { right * k - UIParent:GetRight(), top * k - UIParent:GetTop() } or { -60, -260 }
-		game:SetParent(away)
+		H.Hide()
+		if not card.hooked then -- the game's own layout takes its list back at times
+			card.hooked = true
+			hooksecurefunc(game, "SetParent", function() if H.running.quests then H.Hide() end end)
+			hooksecurefunc(game, "SetAlpha", function(_, a) if H.running.quests and H.Read(a) ~= 0 then H.Hide() end end)
+		end
 		place()
 		card:Show()
-		for e in ("QUEST_LOG_UPDATE QUEST_WATCH_LIST_CHANGED QUEST_WATCH_UPDATE QUEST_ACCEPTED QUEST_REMOVED"):gmatch("%S+") do app:RegisterEvent(e, soon) end
+		for e in ("ZONE_CHANGED_NEW_AREA QUEST_LOG_UPDATE QUEST_WATCH_LIST_CHANGED QUEST_WATCH_UPDATE QUEST_ACCEPTED QUEST_REMOVED"):gmatch("%S+") do app:RegisterEvent(e, soon) end
 		draw()
 	end,
 	off = function()
@@ -175,5 +215,6 @@ H.Part({
 		card:Hide()
 		if card.parent then ObjectiveTrackerFrame:SetParent(card.parent) card.parent = nil end
 	end,
-	refresh = function() place() draw() end,
+	refresh = function() H.Hide() place() draw() end,
+	peace = function() H.Hide() end,
 })

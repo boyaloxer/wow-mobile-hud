@@ -66,8 +66,7 @@ local function build(unit, host, art, flip)
 	over:SetAllPoints(f.health)
 	over:SetFrameLevel(f.health:GetFrameLevel() + 3)
 	f.value = UI.Text(over, "", { size = 10, weight = "bold", color = "white", justify = "RIGHT", width = 60 })
-	f.value:SetShadowColor(0, 0, 0, .7)
-	f.value:SetShadowOffset(0, -1)
+	f.value:SetFont((f.value:GetFont()), 10, "OUTLINE") -- readable on a white bar too
 	f.value:SetPoint("RIGHT", over, "RIGHT", -6, 0)
 	return f
 end
@@ -82,8 +81,8 @@ local function health(f)
 		f.value:SetText(u == "player" and BreakUpLargeNumbers(now) or most > 0 and ("%d%%"):format(math.ceil(now / most * 100)) or "")
 	elseif u ~= "player" and rawget(_G, "UnitHealthPercent") and rawget(_G, "CurveConstants") then
 		f.value:SetFormattedText("%.0f%%", UnitHealthPercent(u, true, CurveConstants.ScaleTo100))
-	else
-		f.value:SetText(AbbreviateNumbers and AbbreviateNumbers(now) or now)
+	elseif not pcall(f.value.SetFormattedText, f.value, "%d", now) then
+		f.value:SetText(AbbreviateNumbers and AbbreviateNumbers(now) or "")
 	end
 end
 local function power(f)
@@ -102,7 +101,10 @@ local function colour(u)
 		local ok, _, class = pcall(UnitClass, u)
 		class = ok and H.Read(class)
 		local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-		if c then return { c.r, c.g, c.b } end
+		if c then
+			local k = math.min(c.r, c.g, c.b) > .8 and .68 or 1 -- (a priest is white: no number could be read on that)
+			return { c.r * k, c.g * k, c.b * k }
+		end
 	end
 	if H.Try(rawget(_G, "UnitIsTapDenied"), u) then return GRAY end
 	return REACTION[H.Try(UnitReaction, u, "player") or 5] or GREEN
@@ -110,7 +112,8 @@ end
 local function all(f)
 	local u = f.unit
 	if not H.Try(UnitExists, u) then return end
-	f.title:SetText(UnitName(u))
+	local first, last = UnitName(u) -- players have two names here
+	if last ~= nil and H.Read(last) ~= "" then f.title:SetFormattedText("%s %s", first, last) else f.title:SetText(first) end
 	local n, kind = H.Try(UnitLevel, u), H.Try(UnitClassification, u)
 	f.badge.t:SetText(n and (n < 1 and "??" or n .. ((kind == "elite" or kind == "rareelite") and "+" or "")) or "")
 	f.badge:SetWidth(math.max(22, f.badge.t:GetStringWidth() + 10))
