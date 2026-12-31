@@ -1,6 +1,6 @@
 # WoW Mobile: Glass HUD
 
-Your game screen in the glass look of [WoW Mobile](https://github.com/boyaloxer/wow-mobile): your frame, your target, its target, your focus and your pet, the cast bars, the minimap, the quests you follow, the action bars, the buffs and the chat.
+Your game screen in the glass look of [WoW Mobile](https://github.com/boyaloxer/wow-mobile): your frame, your target, its target, your focus and your pet, the cast bars, the minimap, the quests you follow, the action bars, the bags, the buffs and the chat.
 Each part has its own switch, in the app Glass HUD on the phone, and turning it off brings the game's own back at once.
 
 The game's frames stay where they are and keep working. Edit Mode moves them, and clicks, keys, macros, buffs and debuffs are the game's own. The quests can be dragged by their title, made small or closed, and stay so. `/hud` brings them back, `/hud app` opens the switches.
@@ -13,3 +13,5 @@ For WoW Forever. Needs WoW Mobile 3.0.0-alpha44 or newer. Tests: `python3 tools/
 GPL-2.0-only. Copyright (C) 2026 boyaloxer.
 
 On the frames: shields, heals on their way and what swallows them, what the spell you are casting will cost, threat as the color of the ring, and small signs for leader, role, PvP, rest, ready checks, raid group and quest bosses. Not shown, though the game's own frames have it: the trail of health just lost, and the countdown of the PvP flag. Party, raid and boss frames are not touched.
+
+The bags are one window: with the game's option for combined bags on, the reagent bag joins the others. Combo points are five pieces of glass on your target.

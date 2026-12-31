@@ -1,0 +1,285 @@
+-- Copyright (C) 2026 boyaloxer
+-- SPDX-License-Identifier: GPL-2.0-only
+-- The bags on one pane of glass, the one for reagents with them: the game's own "combined bags" leaves that one out. The windows, the slots, the
+-- search and the coins stay the game's, with their clicks. We only lay them out and give them our look, and never call its functions for bags:
+-- it would then take what you click there for something an addon did, and refuse it.
+local _, H = ...
+if H.old then return end
+local app, UI = H.app, WoWMobile.UI
+local G = function(n) return rawget(_G, n) end
+local GLOW, REAGENTS, STEP = "Interface\\AddOns\\WoWMobile_HUD\\glow", 5, 42 -- a slot and the space beside it
+local skins, joined, quiet = {}, false, {}
+
+local function frames() -- all of its windows for bags
+	local l = { G("ContainerFrameCombinedBags") }
+	for i = 1, 13 do l[#l + 1] = G("ContainerFrame" .. i) end
+	return l
+end
+local function id(f) return H.Try(f.GetID, f) or 0 end
+local function reagents() -- the window that has the reagent bag now
+	for i = 1, 13 do
+		local f = G("ContainerFrame" .. i)
+		if f and f:IsShown() and id(f) == REAGENTS then return f end
+	end
+end
+local function free(from, to)
+	local n = 0
+	for b = from, to do n = n + (C_Container and H.Try(C_Container.GetContainerNumFreeSlots, b) or 0) end
+	return n
+end
+
+---------------------------------------------------------------------------
+-- The slots
+---------------------------------------------------------------------------
+-- what the game lays over a slot is square: cut to the shape of ours
+local TRIM = { "NewItemTexture", "BattlepayItemTexture", "BagIndicator", "flash", "IconQuestTexture", "searchOverlay", "ItemContextOverlay", "ExtendedSlot", "Highlight", "IconOverlay" }
+local rings, trimmed = {}, {}
+local function slot(b)
+	local s = H.skins[b]
+	if not s or not s.on then
+		s = H.Glass("bags", b, true)
+		if not s then return end
+		H.Blank("bags", b, b.EmptyBagIcon)
+		for _, k in ipairs(TRIM) do
+			local t = b[k]
+			if type(t) == "table" and t.AddMaskTexture and not trimmed[t] then t:AddMaskTexture(s.mask) trimmed[t] = s.mask end
+		end
+	end
+	local ring = rings[b]
+	if not ring then
+		ring = b:CreateTexture(nil, "OVERLAY", nil, 2)
+		ring:SetTexture(GLOW)
+		ring:SetAllPoints(s.icon)
+		rings[b] = ring
+	end
+	local bag = b.GetBagID and H.Try(b.GetBagID, b)
+	local info = bag and C_Container and H.Try(C_Container.GetContainerItemInfo, bag, b:GetID())
+	-- an empty slot has a picture of its own too: only the glass is left of it
+	s.icon:SetAlpha(info and 1 or 0)
+	if info then s.icon:SetTexCoord(.07, .93, .07, .93) end
+	local q = info and H.Read(info.quality)
+	local c = q and q > 1 and rawget(_G, "ITEM_QUALITY_COLORS") and ITEM_QUALITY_COLORS[q]
+	ring:SetShown(c and true or false)
+	if c then ring:SetVertexColor(c.r, c.g, c.b) end
+end
+local function slots(f)
+	if not H.running.bags or not f:IsShown() then return end
+	for _, b in ipairs(type(f.Items) == "table" and f.Items or {}) do if b:IsShown() then slot(b) end end
+	local s = skins[f]
+	if s then
+		local whole = f == G("ContainerFrameCombinedBags")
+		s.count:SetText(whole and free(0, 4) .. " free" or free(id(f), id(f)) .. " free")
+		s.more.n:SetText(free(REAGENTS, REAGENTS) .. " free")
+	end
+end
+
+---------------------------------------------------------------------------
+-- The window around them
+---------------------------------------------------------------------------
+local layout
+local function dress(f)
+	local s = skins[f]
+	if not s then
+		s = { pane = CreateFrame("Frame", nil, f) }
+		skins[f] = s
+		s.pane:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
+		s.pane:EnableMouse(true)
+		UI.Over(s.pane, 18, .92)
+		s.head = CreateFrame("Frame", nil, f)
+		s.head:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+		s.head:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+		s.head:SetHeight(34)
+		s.title = UI.Text(s.head, "", { size = 14, weight = "bold", color = "white" })
+		s.title:SetPoint("LEFT", s.head, "TOPLEFT", 37, -20)
+		s.count = UI.Text(s.head, "", { size = 11, weight = "medium", color = { .72, .78, .82 } })
+		s.count:SetPoint("LEFT", s.title, "RIGHT", 7, 0)
+		-- the line over the reagents, where they belong to it
+		s.more = CreateFrame("Frame", nil, f)
+		s.more:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 8, 2)
+		s.more:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 2)
+		s.more:SetHeight(18)
+		s.more.t = UI.Text(s.more, "Reagents", { size = 12, weight = "bold", color = "white" })
+		s.more.t:SetPoint("LEFT", s.more, "LEFT", 2, -1)
+		s.more.n = UI.Text(s.more, "", { size = 11, weight = "medium", color = { .72, .78, .82 } })
+		s.more.n:SetPoint("LEFT", s.more.t, "RIGHT", 7, 0)
+		s.foot = CreateFrame("Frame", nil, f) -- for the coins, under them
+		s.foot:SetHeight(18)
+		if type(f.UpdateItems) == "function" then hooksecurefunc(f, "UpdateItems", function() slots(f) end) end
+		f:HookScript("OnShow", function() if H.running.bags then dress(f) app:After(0, layout) end end)
+		f:HookScript("OnHide", function() if H.running.bags then layout() end end)
+	end
+	for _, k in ipairs({ "NineSlice", "Bg", "PortraitContainer", "TitleContainer", "TopTileStreaks", "Background1Slot", "FilterIcon" }) do H.Fade("bags", f[k]) end
+	if f.MoneyFrame then H.Fade("bags", f.MoneyFrame.Border) end
+	local whole = f == G("ContainerFrameCombinedBags")
+	if f.PortraitButton then
+		H.Bare("bags", f.PortraitButton)
+		H.Drop("bags", f.PortraitButton, "bag", 23, whole and -9 or 2, whole and 7 or -2)
+	end
+	if f.CloseButton then
+		H.Bare("bags", f.CloseButton)
+		H.Drop("bags", f.CloseButton, "close", 21, -8, -8)
+	end
+	s.title:SetText(whole and "Bags" or C_Container and H.Try(C_Container.GetBagName, id(f)) or "Bag")
+	s.title:SetWidth(whole and 0 or 70)
+	s.pane:Show() s.head:Show()
+end
+local function search() -- the field to search in, and the button that sorts
+	local box, sort = G("BagItemSearchBox"), G("BagItemAutoSortButton")
+	if box and box.GetParent and skins[box:GetParent()] and box:IsShown() then
+		local f = box:GetParent()
+		for _, k in ipairs({ "Left", "Middle", "Right" }) do H.Blank("bags", box, box[k]) end
+		H.Font("bags", box, "", 12) H.Font("bags", box.Instructions, "", 12)
+		if not skins.field then
+			skins.field = CreateFrame("Frame", nil, box)
+			skins.field:SetPoint("TOPLEFT", box, "TOPLEFT", -7, 2)
+			skins.field:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 4, -2)
+			skins.field:SetFrameLevel(math.max(0, box:GetFrameLevel() - 1))
+			UI.Over(skins.field, 11, .5, "small")
+		end
+		skins.field:Show()
+		box:ClearAllPoints()
+		box:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -38)
+		box:SetWidth(math.max(80, f:GetWidth() - 16 - 46))
+	end
+	if sort and sort:IsShown() then H.Bare("bags", sort) H.Drop("bags", sort, "list", 23, 2, -1) end
+end
+
+-- the slots of the reagent bag: the last one lies below on the right, as the game does it
+local function grid(f, columns, right, bottom)
+	local n = 0
+	for i, b in ipairs(f.Items or {}) do
+		b:ClearAllPoints()
+		b:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -right - (i - 1) % columns * STEP, bottom + math.floor((i - 1) / columns) * STEP)
+		n = i
+	end
+	return math.ceil(n / columns)
+end
+-- its own title and buttons sleep while it is a part of the other
+local function hush(f, on)
+	for _, c in ipairs({ f:GetChildren() }) do
+		local ours = skins[f] and (c == skins[f].pane or c == skins[f].head or c == skins[f].more or c == skins[f].foot)
+		if not (c.GetBagID and c.icon) and not ours and c.EnableMouse and c.IsMouseEnabled then
+			if on and quiet[c] == nil then quiet[c] = { H.Try(c.IsMouseEnabled, c) and true or false, c:GetAlpha() } c:EnableMouse(false) c:SetAlpha(0)
+			elseif not on and quiet[c] then c:EnableMouse(quiet[c][1]) c:SetAlpha(quiet[c][2]) quiet[c] = nil end
+		end
+	end
+	local s = skins[f]
+	if s then s.pane:SetShown(not on) s.head:SetShown(not on) end
+end
+local function coins(f) -- they go down with the end of the window
+	local s, m = skins[f], f.MoneyFrame
+	if joined and m and m.CopperButton and m.CopperButton:IsShown() then
+		m.CopperButton:ClearAllPoints()
+		m.CopperButton:SetPoint("RIGHT", s.foot, "RIGHT", -2, 0)
+	elseif m and m.CopperButton and s.down then
+		m.CopperButton:ClearAllPoints()
+		m.CopperButton:SetPoint("RIGHT", m, "RIGHT", -13, 0)
+	end
+	s.down = joined
+end
+local function dock() -- how high our bars reach on the right
+	local top = 0
+	for _, p in ipairs(H.running.bars and H.panes.bars or {}) do
+		if p:IsShown() and p:GetWidth() > p:GetHeight() and p:GetRight() > UIParent:GetWidth() * .72 then top = math.max(top, p:GetTop()) end
+	end
+	return top
+end
+function layout()
+	if not H.running.bags then return end
+	local all, r = G("ContainerFrameCombinedBags"), reagents()
+	if (all and all.IsProtected and all:IsProtected()) and InCombatLockdown() then return end
+	local was = joined
+	joined = all and all:IsShown() and r and type(r.Items) == "table" and #r.Items > 0 or false
+	for _, f in ipairs(frames()) do if skins[f] and f ~= r then hush(f, false) end end
+	local below = 0
+	if r and skins[r] then
+		hush(r, joined)
+		if joined then
+			r:SetFrameStrata("HIGH") -- (whichever of the two you clicked last lies above the other: this one has to)
+			local rows = grid(r, 10, 8, 0)
+			r:SetSize(all:GetWidth(), rows * STEP)
+			below = rows * STEP + 28
+		else
+			r:SetFrameStrata("MEDIUM")
+			if was then
+				local rows = grid(r, 4, 7, 9)
+				r:SetSize(178, rows * STEP - 5 + 57)
+			end
+		end
+	end
+	for f, s in pairs(skins) do
+		if f ~= "field" and f:IsShown() then
+			local more = joined and f == all
+			s.more:SetShown(more)
+			s.pane:ClearAllPoints()
+			s.pane:SetPoint("TOPLEFT", f, "TOPLEFT", -4, 2)
+			s.pane:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 4, more and -below or -4)
+			s.foot:ClearAllPoints()
+			s.foot:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, -below + 7)
+			s.foot:SetWidth(200)
+			coins(f)
+		end
+	end
+	-- over the bars, and no higher than the screen
+	for _, f in ipairs(frames()) do
+		if f:IsShown() then
+			local p, rel, rp, x = f:GetPoint(1)
+			if p == "BOTTOMRIGHT" and rp == p and rel == f:GetParent() then -- the first of them; the others hang on it
+				local k, y, add = f:GetScale(), math.max(85, dock() + 10), f == all and below or 0
+				local fits = (UIParent:GetHeight() - y - 12) / (f:GetHeight() + add)
+				if fits < k then x = x * k / fits k = fits f:SetScale(k) end
+				f:ClearAllPoints()
+				f:SetPoint(p, rel, rp, x, y / k + add)
+			elseif joined and f == r then
+				f:SetScale(all:GetScale())
+				f:ClearAllPoints()
+				f:SetPoint("TOPRIGHT", all, "BOTTOMRIGHT", 0, 0)
+			elseif joined and rel == r then -- the keys, which hung on the reagents
+				f:SetScale(all:GetScale())
+				f:ClearAllPoints()
+				f:SetPoint("BOTTOMRIGHT", all, "BOTTOMLEFT", -14, -below)
+			end
+		end
+	end
+	search()
+	for _, f in ipairs(frames()) do slots(f) end
+end
+H.BagsJoined = function() return joined end
+
+local hooked = false
+local function draw()
+	for _, f in ipairs(frames()) do dress(f) end
+	layout()
+end
+H.Part({
+	id = "bags", name = "Bags", about = "One window, reagents too", glyph = "bag",
+	on = function()
+		if not G("ContainerFrame1") or not hooksecurefunc then return false end
+		H.running.bags = true
+		for _, f in ipairs(frames()) do dress(f) end
+		if not hooked then
+			hooked = true
+			if G("UpdateContainerFrameAnchors") then hooksecurefunc("UpdateContainerFrameAnchors", function() if H.running.bags then layout() end end) end
+			if G("MoneyFrame_Update") then hooksecurefunc("MoneyFrame_Update", function() local f = G("ContainerFrameCombinedBags") if H.running.bags and joined and f and skins[f] then coins(f) end end) end
+		end
+		layout()
+	end,
+	off = function()
+		H.running.bags = nil
+		local r = reagents()
+		joined = false
+		for _, f in ipairs(frames()) do
+			hush(f, false)
+			local s = skins[f]
+			if s then s.pane:Hide() s.head:Hide() s.more:Hide() coins(f) end
+			for _, b in ipairs(type(f.Items) == "table" and f.Items or {}) do if H.skins[b] then H.skins[b].icon:SetAlpha(1) end end
+		end
+		if r then r:SetFrameStrata("MEDIUM") end
+		for _, t in pairs(rings) do t:Hide() end
+		for t, m in pairs(trimmed) do t:RemoveMaskTexture(m) end
+		trimmed = {}
+		if skins.field then skins.field:Hide() end
+		H.NoDrops("bags") H.Unglass("bags")
+	end,
+	refresh = draw,
+})

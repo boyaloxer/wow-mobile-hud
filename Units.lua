@@ -249,12 +249,49 @@ local function power(f)
 	local c = POWER[ok and H.Read(kind) or "MANA"] or POWER.MANA
 	f.power:SetStatusBarColor(c[1], c[2], c[3])
 	if f.power.cost then f.power.cost:SetMinMaxValues(0, most) end
+	if u == "player" and f.combo then f.combo() end
 	if f.mana then
 		local mana = ok and H.Read(kind) and kind ~= "MANA" and H.Read(UnitPowerMax(u, 0))
 		f.mana:SetShown(mana and mana > 0 or false)
 		if mana and mana > 0 then f.mana:SetMinMaxValues(0, mana) f.mana:SetValue(UnitPower(u, 0)) end
 	end
 end
+-- Combo points: five pieces of glass under the bars of your target. Each is a bar of its own from one point to the next, so a hidden number does too
+local GEM = { 1, .8, .3 }
+local function points(f)
+	if not f.gems then
+		f.gems = {}
+		local wide = (f.bar - 4 * 3) / 5
+		for i = 1, 5 do
+			local b = CreateFrame("StatusBar", nil, f)
+			b.file = "bar_thin"
+			b:SetSize(wide, 6)
+			UI.Box(b, 3, { 0, 0, 0 }, .55)
+			b:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+			masked(b, b:GetStatusBarTexture(), AT .. "pip"):SetAllPoints(b)
+			b:SetMinMaxValues(i - 1, i)
+			f.gems[i] = b
+		end
+	end
+	local count = rawget(_G, "GetComboPoints")
+	local ok, n = pcall(count or error, "player", "target")
+	local most = H.Try(UnitPowerMax, "player", 4) or 0
+	local shown = ok and H.Has(n) and most > 0 and (H.Read(n) or 1) > 0
+	-- a rogue sees the empty ones too, on what can be fought
+	if ok and not shown and most > 0 and select(2, UnitClass("player")) == "ROGUE" and ask("UnitCanAttack", "player", "target") then shown = true end
+	local full = H.Read(n) and n >= math.min(most, 5)
+	for i, b in ipairs(f.gems) do
+		b:SetShown(shown and i <= most or false)
+		local low = f.power:IsShown() -- without mana they have its place
+		b:SetHeight(low and 6 or 8)
+		b:SetPoint("TOPLEFT", f, "TOPLEFT", f.x + (i - 1) * (b:GetWidth() + 3), low and -59 or -49)
+		if shown then
+			b:SetValue(n)
+			b:SetStatusBarColor(full and 1 or GEM[1], full and .5 or GEM[2], full and .22 or GEM[3])
+		end
+	end
+end
+local function combo() if frames[2] and frames[2]:IsVisible() then points(frames[2]) end end
 -- a cast begins, or one ends. Something instant in the middle of a cast changes nothing
 local function cost(f, spell)
 	local o, sum = f.power.cost, 0
@@ -304,6 +341,7 @@ local function all(f)
 	local c2 = THREAT[t] or THREAT[0]
 	f.ring:SetVertexColor(c2[1], c2[2], c2[3])
 	health(f) power(f)
+	if f == frames[2] then points(f) end
 end
 
 local function each(fn, u) for _, f in ipairs(frames) do if f:IsVisible() and (u == nil or f.unit == u) then fn(f) end end end
@@ -331,7 +369,11 @@ local function hide(host)
 		if name and name:GetParent() ~= host then H.Fade("units", name:GetParent()) else H.Fade("units", name) end
 	else for _, k in ipairs({ "Portrait", "FrameTexture", "Name", "HealthBar", "ManaBar" }) do H.Fade("units", host[k]) end end
 end
-local function fade() for _, f in ipairs(frames) do hide(f.host) end end
+local function fade()
+	for _, f in ipairs(frames) do hide(f.host) end
+	local c = rawget(_G, "ComboFrame") -- the game's combo points, around the picture
+	for _, b in ipairs(c and type(c.ComboPoints) == "table" and c.ComboPoints or {}) do H.Bare("units", b) end
+end
 local function add(unit, host, art, flip, spec)
 	if not host or not host.GetFrameLevel then return end
 	local f = build(unit, host, art, flip, spec)
@@ -342,6 +384,14 @@ local function add(unit, host, art, flip, spec)
 		f:SetScript("OnUpdate", function(_, dt) wait = wait + dt if wait > .15 then wait = 0 all(f) end end)
 	end
 end
+-- the numbers and words of hits, in our letters and never wider than your picture
+local function fit(t)
+	local words = H.Read(t:GetText())
+	local n = type(words) == "string" and #words or 4
+	local size = n <= 3 and 20 or n <= 4 and 17 or n <= 6 and 13 or 11
+	t:SetFont(H.Letters(), size, "OUTLINE")
+	if t.SetTextHeight then t:SetTextHeight(size) end
+end
 H.Part({
 	id = "units", name = "You and your target", about = "With your pet, focus and target's target", glyph = "person",
 	on = function()
@@ -350,6 +400,7 @@ H.Part({
 		if not frames[1] then
 			add("player", p, p.PlayerFrameContainer.FrameTexture)
 			add("target", t, t.TargetFrameContainer.FrameTexture, true)
+			frames[1].combo = combo
 			add("targettarget", t.totFrame, nil, nil, SMALL)
 			add("pet", rawget(_G, "PetFrame"), nil, nil, SMALL)
 			local o = rawget(_G, "FocusFrame")
@@ -368,17 +419,18 @@ H.Part({
 		on("UNIT_POWER_UPDATE UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER", power)
 		on("UNIT_NAME_UPDATE UNIT_LEVEL UNIT_PORTRAIT_UPDATE UNIT_FACTION UNIT_FLAGS UNIT_CONNECTION UNIT_CLASSIFICATION_CHANGED", all)
 		local function whole() each(all) end
-		for e in ("PLAYER_TARGET_CHANGED PLAYER_FOCUS_CHANGED PLAYER_LEVEL_UP PORTRAITS_UPDATED RAID_TARGET_UPDATE PLAYER_REGEN_DISABLED PLAYER_ALIVE PLAYER_UNGHOST PLAYER_DEAD PLAYER_UPDATE_RESTING PLAYER_FLAGS_CHANGED GROUP_ROSTER_UPDATE PARTY_LEADER_CHANGED PLAYER_ROLES_ASSIGNED UNIT_THREAT_SITUATION_UPDATE UNIT_THREAT_LIST_UPDATE"):gmatch("%S+") do app:RegisterEvent(e, whole) end
+		for e in ("PLAYER_TARGET_CHANGED COMBO_TARGET_CHANGED PLAYER_FOCUS_CHANGED PLAYER_LEVEL_UP PORTRAITS_UPDATED RAID_TARGET_UPDATE PLAYER_REGEN_DISABLED PLAYER_ALIVE PLAYER_UNGHOST PLAYER_DEAD PLAYER_UPDATE_RESTING PLAYER_FLAGS_CHANGED GROUP_ROSTER_UPDATE PARTY_LEADER_CHANGED PLAYER_ROLES_ASSIGNED UNIT_THREAT_SITUATION_UPDATE UNIT_THREAT_LIST_UPDATE"):gmatch("%S+") do app:RegisterEvent(e, whole) end
 		-- a ready check: the answers stay for a moment after it, as the game does it
 		for e in ("READY_CHECK READY_CHECK_CONFIRM"):gmatch("%S+") do app:RegisterEvent(e, function() for _, f in ipairs(frames) do f.ready = ask("GetReadyCheckStatus", f.unit) end whole() end) end
 		app:RegisterEvent("READY_CHECK_FINISHED", function() app:After(6, function() for _, f in ipairs(frames) do f.ready = nil end whole() end) end)
-		app:RegisterEvent("UNIT_COMBAT", function(u, ...) local h = frames[1].hits if u == "player" and h and H.running.units then pcall(CombatFeedback_OnCombatEvent, h, ...) end end)
+		app:RegisterEvent("UNIT_COMBAT", function(u, ...) local h = frames[1].hits if u == "player" and h and H.running.units then pcall(CombatFeedback_OnCombatEvent, h, ...) fit(h.t) end end)
 		whole()
 	end,
 	off = function()
 		for _, f in ipairs(frames) do f:Hide() end
 		for art, p in pairs(lowered) do pcall(art.SetPoint, art, unpack(p)) end
 		lowered = {}
+		H.Unblank("units")
 	end,
 	refresh = function() fade() each(all) end,
 	peace = function() each(all) end,

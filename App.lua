@@ -3,7 +3,7 @@
 -- Glass HUD: the game screen in the look of the phone. The game's own frames stay where they are and keep working: their clicks, debuffs, cast
 -- bars and places in Edit Mode. Only their artwork is made invisible, and ours lies over it. So everything can be turned off again at once.
 --   Glass.lua: a game icon under glass. Units.lua: your frame and your target's. Map.lua: the minimap. Quests.lua: the quests you follow.
---   Bars.lua: the action bars, the menu and the bags. Buffs.lua. Chat.lua: with a scroll of its own. Damage.lua: the windows of Details.
+--   Bars.lua: the action bars, the menu and the bag buttons. Bags.lua: the bags themselves. Buffs.lua. Chat.lua: with a scroll of its own. Damage.lua: the windows of Details.
 local _, H = ...
 if not WoWMobile:Supports(7) then H.old = true return print("Glass HUD needs a newer WoW Mobile. Update that one too.") end
 local UI, AT = WoWMobile.UI, "Interface\\AddOns\\WoWMobile_HUD\\"
@@ -87,7 +87,7 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.8", author = "boyaloxer", tablet = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.9", author = "boyaloxer", tablet = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
