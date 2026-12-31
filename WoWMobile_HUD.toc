@@ -2,7 +2,7 @@
 ## Title: WoW Mobile: Glass HUD
 ## Notes: Your game screen in the glass look of WoW Mobile: your frame and target, minimap, quests, action bars, buffs and chat. Each has its own switch, in the app Glass HUD on the phone.
 ## Author: boyaloxer
-## Version: 0.10
+## Version: 0.11
 ## X-License: GPL-2.0-only
 ## X-Copyright: (C) 2026 boyaloxer
 ## Dependencies: WoWMobile

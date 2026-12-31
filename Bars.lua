@@ -44,6 +44,7 @@ local function menuButton(b)
 	g.sign:SetAlpha(b.IsEnabled and H.Try(b.IsEnabled, b) == false and .35 or .92)
 	g:Show()
 end
+local pages
 local grooves = {}
 local function groove(c) -- what experience and reputation lie in
 	if not grooves[c] then
@@ -55,6 +56,14 @@ local function groove(c) -- what experience and reputation lie in
 		grooves[c] = f
 	end
 	grooves[c]:Show()
+end
+-- The arrows that turn the main bar to another page: one wrong click in a fight, and your abilities are gone. Keys for it still work, and so does
+-- what the game does by itself, as in stealth
+function pages(bar, on)
+	local p = bar and bar.ActionBarPageNumber
+	if not p then return end
+	if not on then H.Fade("bars", p) end
+	for _, k in ipairs({ "UpButton", "DownButton" }) do if p[k] and p[k].EnableMouse then p[k]:EnableMouse(on) end end
 end
 local groups = {} -- for the glass behind them
 local function glass() H.Panes("bars", groups, 5) end
@@ -70,7 +79,7 @@ local function draw()
 				if b then H.Glass("bars", b, true) list[#list + 1] = b end
 			end
 			art(bar)
-			if d[2] == "MainActionBar" and bar.ActionBarPageNumber then list[#list + 1] = bar.ActionBarPageNumber end
+			if d[2] == "MainActionBar" then pages(bar, false) end
 			groups[#groups + 1] = list
 		end
 	end
@@ -109,6 +118,7 @@ H.Part({
 	end,
 	off = function()
 		H.Unglass("bars") H.NoPanes("bars")
+		pages(G("MainActionBar"), true)
 		for _, g in pairs(signs) do g:Hide() end
 		for _, f in pairs(grooves) do f:Hide() end
 	end,

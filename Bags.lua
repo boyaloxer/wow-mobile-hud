@@ -76,7 +76,7 @@ end
 ---------------------------------------------------------------------------
 -- The window around them
 ---------------------------------------------------------------------------
-local layout
+local layout, aim
 local function dress(f)
 	local s = skins[f]
 	if not s then
@@ -243,12 +243,72 @@ function layout()
 	end
 	search()
 	for _, f in ipairs(frames()) do slots(f) end
+	aim()
 end
 H.BagsJoined = function() return joined end
+
+---------------------------------------------------------------------------
+-- One click on any bag of the bar opens all of them, the next closes them
+---------------------------------------------------------------------------
+-- Over each button of the bar lies one of ours that presses the game's own buttons for you. So it is the game that opens the bags, not an addon,
+-- and what is in them can be used as ever.
+local PACK, REAGENT = "MainMenuBarBackpackButton", "CharacterReagentBag0Slot"
+local BAGS = { PACK, "CharacterBag0Slot", "CharacterBag1Slot", "CharacterBag2Slot", "CharacterBag3Slot", REAGENT }
+local covers, ears = {}, CreateFrame("Frame")
+local function has(bag) return C_Container and (H.Try(C_Container.GetContainerNumSlots, bag) or 0) > 0 end
+local function press() -- which of the game's buttons are to be pressed now
+	local open, shut = {}, {}
+	local one = H.Try(G("GetCVarBool"), "combinedBags")
+	local shown = {}
+	for i = 1, 13 do
+		local f = G("ContainerFrame" .. i)
+		if f and f:IsShown() then shown[id(f)] = true end
+	end
+	local all = G("ContainerFrameCombinedBags")
+	if one then shown[0] = all and all:IsShown() or nil end
+	for i, n in ipairs(BAGS) do
+		if (i == 1 or i == #BAGS or not one) and has(i - 1) then local l = shown[i - 1] and open or shut l[#l + 1] = n end
+	end
+	if #open == 0 then return shut end
+	return not one and shown[0] and { PACK } or open -- (without the one window the backpack closes the others with it)
+end
+function aim()
+	if InCombatLockdown() then return end -- the game lets nobody change such a button in a fight; what it does stays right then
+	local text = "/click " .. table.concat(press(), "\n/click ")
+	local carries = H.Try(G("CursorHasItem")) -- to put something into a bag, the button itself is needed
+	for n, c in pairs(covers) do
+		c:SetAttribute("macrotext", text)
+		c:SetShown(H.running.bags and not carries or false)
+	end
+end
+local function cover()
+	if InCombatLockdown() then return end
+	for _, n in ipairs(BAGS) do
+		local b = G(n)
+		if b and not covers[n] then
+			local c = CreateFrame("Button", nil, b, "SecureActionButtonTemplate")
+			c:SetAllPoints(b)
+			c:SetFrameLevel(b:GetFrameLevel() + 5)
+			c:RegisterForClicks("AnyUp")
+			c:SetAttribute("useOnKeyDown", false)
+			c:SetAttribute("type", "macro")
+			c:SetAttribute("shift-macrotext*", "/click " .. n) -- as the game has it
+			if c.SetPropagateMouseMotion then c:SetPropagateMouseMotion(true) end -- its tooltip, and the light under the mouse
+			c:RegisterForDrag("LeftButton")
+			c:SetScript("OnDragStart", function() if n ~= PACK and G("PickupBagFromSlot") then PickupBagFromSlot(b:GetID()) end end)
+			c:SetScript("OnReceiveDrag", function() if n == PACK then PutItemInBackpack() else PutItemInBag(b:GetID()) end end)
+			covers[n] = c
+		end
+	end
+	aim()
+end
+ears:SetScript("OnEvent", function() if H.running.bags then aim() end end)
+H.covers = covers
 
 local hooked = false
 local function draw()
 	for _, f in ipairs(frames()) do dress(f) end
+	cover()
 	layout()
 end
 H.Part({
@@ -262,10 +322,14 @@ H.Part({
 			if G("UpdateContainerFrameAnchors") then hooksecurefunc("UpdateContainerFrameAnchors", function() if H.running.bags then layout() end end) end
 			if G("MoneyFrame_Update") then hooksecurefunc("MoneyFrame_Update", function() local f = G("ContainerFrameCombinedBags") if H.running.bags and joined and f and skins[f] then coins(f) end end) end
 		end
+		for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "CURSOR_CHANGED", "BAG_CONTAINER_UPDATE", "CVAR_UPDATE" }) do pcall(ears.RegisterEvent, ears, e) end
+		cover()
 		layout()
 	end,
 	off = function()
 		H.running.bags = nil
+		ears:UnregisterAllEvents()
+		for _, c in pairs(covers) do c:Hide() end
 		local r = reagents()
 		joined = false
 		for _, f in ipairs(frames()) do
