@@ -36,7 +36,7 @@ local ROGUE = {
 	{ "vanish", { 1856, 1857 }, on = "player", aura = { 11327, 11329 } },
 	{ "poised", { 1328825 }, on = "player", aura = { 1328826 } },
 	{ "distract", { 1725 } },
-	{ "deathmark", { 1316709 }, on = "target" },
+	{ "deathmark", { 1316709, 1325756, 1325757, 1325758 }, on = "target" },
 	-- what your people can do
 	{ "shadowmeld", { 20580 }, on = "player" }, { "elune", { 1259799 }, on = "player" }, { "skysight", { 1259686 }, on = "player", aura = { 1259688 } }, { "air", { 1259416 }, on = "player" }, { "leyline", { 1259705 }, on = "player", aura = { 1270842 } },
 	{ "bloodfury", { 20572 }, on = "player" }, { "berserking", { 20554 }, on = "player" }, { "forsaken", { 7744 } }, { "stoneform", { 20594 }, on = "player" }, { "escape", { 20589 } }, { "perception", { 20600 }, on = "player" }, { "shatter", { 1299026 }, on = "player" },
@@ -381,16 +381,16 @@ local function taken() -- what has its place inside, or was sent away by you
 	for _, id in ipairs(PROCS) do ids[id] = true end
 	return ids
 end
-local function frame(unit, corner, x, y)
+local function frame(unit, corner, x, y, at)
 	local ok, box = pcall(CreateFrame, "AuraContainer", nil, pane, "CustomAuraContainerTemplate")
 	if not ok then return fault("container", box) end
 	box:SetSize(1, 1)
-	box:SetPoint(corner, pane, corner:gsub("BOTTOM", "TOP"), x, y)
+	box:SetPoint(corner, pane, at or corner:gsub("BOTTOM", "TOP"), x, y)
 	box:SetUnit(unit)
 	try("flow", function()
-		box:SetFlowLayoutAnchorPoint(corner == "BOTTOM" and "BOTTOMLEFT" or corner) -- (that one stays in the middle by its own width)
-		box:SetFlowLayoutGrowthDirection(corner == "BOTTOMRIGHT" and AnchorUtil.FlowDirection.Left or AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Up)
-		box:SetFlowLayoutMaximumLineSize(134)
+		box:SetFlowLayoutAnchorPoint(corner)
+		box:SetFlowLayoutGrowthDirection(corner:find("RIGHT") and AnchorUtil.FlowDirection.Left or AnchorUtil.FlowDirection.Right, at and AnchorUtil.FlowDirection.Down or AnchorUtil.FlowDirection.Up)
+		box:SetFlowLayoutMaximumLineSize(66) -- two in a row, then upwards: between the two sides stands your character
 	end)
 	return box
 end
@@ -404,7 +404,7 @@ local function surround()
 	local f = filters()
 	if not rows then
 		rows = {}
-		local you, it, pop = frame("player", "BOTTOMLEFT", 10, 8), frame("target", "BOTTOMRIGHT", -10, 8), frame("player", "BOTTOM", 0, 46)
+		local you, it, pop = frame("player", "BOTTOMLEFT", 10, 8), frame("target", "BOTTOMRIGHT", -10, 8), frame("player", "TOPRIGHT", -8, 12, "TOPLEFT") -- (beside it, over your frame)
 		local function group(box, key, how, size, most)
 			if not box then return end
 			rows[key] = box
@@ -414,7 +414,7 @@ local function surround()
 		group(you, "theirs", "HELPFUL", 30, 4)
 		group(it, "bleeds", "HARMFUL|PLAYER", 30, 4)
 		group(it, "expose", "HARMFUL", 30, 1) -- also when it's another rogue's
-		group(pop, "procs", "HELPFUL", 40, 3)
+		group(pop, "procs", "HELPFUL", 40, 2)
 	end
 	for key, box in pairs(rows) do
 		try("filter", box.SetAuraGroupCandidateFilters, box, key, f[key])
@@ -552,6 +552,13 @@ local function hands() -- one weapon, one bar
 	pane.off:SetShown(ok and H.Has(off))
 end
 
+local function keep(s, id)
+	for _, p in ipairs(PROCS) do if p == id then return end end
+	app.db.learned = app.db.learned or {}
+	app.db.learned[s.key] = app.db.learned[s.key] or {}
+	app.db.learned[s.key][id] = true
+	if s.box then try("filter", s.box.SetAuraSlotCandidateFilters, s.box, "it", filter(s)) end
+end
 ---------------------------------------------------------------------------
 -- The effects as far as the game lets us read them: only to learn ids we don't know yet (a new rank), and for the notes about a fight
 ---------------------------------------------------------------------------
@@ -572,10 +579,7 @@ local function learn(unit)
 					if set[id] then mineToo = true
 					elseif H.Try(C_Spell.GetSpellName, (s.aura or s.ids)[1]) == name and id ~= 6434 then -- (that one is another Slice and Dice)
 						mineToo = true
-						app.db.learned = app.db.learned or {}
-						app.db.learned[s.key] = app.db.learned[s.key] or {}
-						app.db.learned[s.key][id] = true
-						if s.box then try("filter", s.box.SetAuraSlotCandidateFilters, s.box, "it", filter(s)) end
+						keep(s, id)
 					end
 				end
 			end
@@ -676,7 +680,7 @@ local function settle()
 	local m = mine()
 	-- in the middle, under you, or beside the other one
 	local x, y = m.x, m.y
-	if not x then if both() and theirs() then x, y = -570, -30 else x, y = 0, -104 end end
+	if not x then if both() and theirs() then x, y = -570, -30 else x, y = 0, -118 end end
 	local k = m.size or 1
 	pane:SetScale(k)
 	pane:ClearAllPoints()
@@ -751,7 +755,7 @@ local function make()
 	pane.lock:SetPoint("RIGHT", pane.right, "LEFT", -4, 0)
 	pane.stealth = CreateFrame("Frame", nil, pane)
 	pane.stealth:SetSize(30, 30)
-	pane.stealth:SetPoint("BOTTOM", pane, "TOP", 0, 8)
+	pane.stealth:SetPoint("TOPLEFT", pane, "TOPRIGHT", 8, 0)
 	picture(pane.stealth, H.Try(C_Spell.GetSpellTexture, 1784))
 	pane.stealth:Hide()
 	paint(pane.energy, { .98, .78, .24 }) paint(pane.main, BLUE) paint(pane.off, BLUE) paint(pane.gcd, { .78, .82, .86 })
@@ -798,7 +802,12 @@ end)
 hear("UNIT_SPELLCAST_SUCCEEDED", function(u, _, id)
 	if H.Read(u) ~= "player" then return end
 	id = H.Read(id)
-	count("casts", id and ("%s %d"):format(H.Try(C_Spell.GetSpellName, id) or "?", id) or "hidden")
+	local name = id and H.Try(C_Spell.GetSpellName, id)
+	count("casts", id and ("%s %d"):format(name or "?", id) or "hidden")
+	-- a rank we don't know: what it leaves has that number too
+	for _, s in ipairs(name and shown or {}) do
+		if s.on and not s.aura and s.ids and not filter(s).includeSpellIDs[id] and H.Try(C_Spell.GetSpellName, s.ids[1]) == name then keep(s, id) end
+	end
 end)
 hear("PLAYER_REGEN_DISABLED", function()
 	fight = { at = date("%m/%d %H:%M:%S"), began = GetTime(), zone = H.Try(rawget(_G, "GetInstanceInfo")), secrets = secrets(), version = app.version }
@@ -824,6 +833,7 @@ H.Part({
 	on = function()
 		local _, class = UnitClass("player")
 		if H.Read(class) ~= "ROGUE" or not (rawget(_G, "C_Spell") and C_Spell.GetSpellCooldown and C_Spell.IsSpellUsable and C_Spell.GetSpellName) then return false end
+		for _, l in pairs(app.db.learned or {}) do for _, id in ipairs(PROCS) do l[id] = nil end end -- (0.22 took one of them for a rank)
 		if not pane then make() end
 		pane:Show()
 		for e in pairs(FROM) do pcall(ears.RegisterEvent, ears, e) end
@@ -852,7 +862,7 @@ end
 ---------------------------------------------------------------------------
 -- Its page on the phone
 ---------------------------------------------------------------------------
-local PARTS = { { "you", "On you", "Trinkets, potions, others' help, food" }, { "target", "On your target", "Poisons and what else is yours" }, { "procs", "Procs", "Large, above the tracker" }, { "range", "Distance", "And when you're not attacking" },
+local PARTS = { { "you", "On you", "Trinkets, potions, others' help, food" }, { "target", "On your target", "Poisons and what else is yours" }, { "procs", "Procs", "Large, beside the tracker" }, { "range", "Distance", "And when you're not attacking" },
 	{ "sync", "Swings apart", "Seconds between your two hands" }, { "stealth", "Stealth" }, { "locks", "Lockpicking", "Until it's at its highest" }, { "trinkets", "Trinkets you can use", nil, true }, { "poisons", "Poisons on your weapons", nil, true } }
 local NEXT, WORD = { big = "small", small = "off", off = "big" }, { big = "Big", small = "Small", off = "Hidden" }
 app:AddScreen("tracker", {

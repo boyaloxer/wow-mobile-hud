@@ -105,7 +105,7 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.23", author = "boyaloxer", tablet = true, early = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.24", author = "boyaloxer", tablet = true, early = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() H.Boss() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
@@ -151,7 +151,7 @@ H.app = app
 -- A place for everything: a layout of Edit Mode of our own, beside those you have. It begins as a copy of the one you use, so all we don't name stays
 -- as it is. Rows of twelve in the middle, you and your target on either side of the tracker, chat to the left, bags and menu to the right.
 ---------------------------------------------------------------------------
-local MINE, WIDE, REV = "WoW Mobile", 1700, 2 -- REV: when the places below change
+local MINE, WIDE, REV = "WoW Mobile", 1700, 3 -- REV: when the places below change
 local function layout()
 	local S, B, A = Enum.EditModeSystem, Enum.EditModeActionBarSystemIndices, Enum.EditModeActionBarSetting
 	local U, F, C = Enum.EditModeUnitFrameSystemIndices, Enum.EditModeAuraFrameSetting, Enum.EditModeChatFrameSetting
@@ -161,12 +161,13 @@ local function layout()
 		{ S.ActionBar, B.RightBar1, "BOTTOM", "BOTTOM", 434, 29, { [A.Orientation] = 0, [A.NumRows] = 3, [A.NumIcons] = 12 } }, -- a block of four by three
 		{ S.ActionBar, B.StanceBar, "BOTTOMLEFT", "BOTTOM", 341, 180 }, { S.ActionBar, B.PossessActionBar, "BOTTOMLEFT", "BOTTOM", 341, 180 }, { S.ActionBar, B.PetActionBar, "BOTTOMLEFT", "BOTTOM", 341, 218 },
 		{ S.StatusTrackingBar, 1, "BOTTOM", "BOTTOM", 0, 8, { [Enum.EditModeStatusTrackingBarSetting.Size] = 0 } }, { S.StatusTrackingBar, 2, "BOTTOM", "BOTTOM", 0, 171, { [Enum.EditModeStatusTrackingBarSetting.Size] = 0 } }, -- (half as wide)
-		{ S.CastBar, nil, "BOTTOM", "BOTTOM", 0, 208, { [Enum.EditModeCastBarSetting.LockToPlayerFrame] = 0 } },
+		{ S.CastBar, nil, "BOTTOM", "BOTTOM", 0, 206, { [Enum.EditModeCastBarSetting.LockToPlayerFrame] = 0 } },
 		{ S.UnitFrame, U.Player, "BOTTOM", "BOTTOM", -285, 288 }, { S.UnitFrame, U.Target, "BOTTOM", "BOTTOM", 285, 288 },
 		{ S.AuraFrame, Enum.EditModeAuraFrameSystemIndices.DebuffFrame, "BOTTOMLEFT", "BOTTOM", -380, 383, { [F.Orientation] = 0, [F.IconWrap] = 1, [F.IconDirection] = 1 } }, -- over you, from the left
 		{ S.ChatFrame, nil, "BOTTOMLEFT", "BOTTOMLEFT", 35, 46, { [C.WidthHundreds] = 4, [C.WidthTensAndOnes] = 30, [C.HeightHundreds] = 1, [C.HeightTensAndOnes] = 50 } },
 		{ S.MicroMenu, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -21, 82 }, { S.Bags, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -15, 29 },
 		{ S.Minimap, nil, "TOPRIGHT", "TOPRIGHT", 0, 0 }, -- as large as you have it
+		{ S.LossOfControl, nil, "CENTER", "CENTER", 0, 190 }, -- stunned, silenced: over your head, not on you
 		{ S.HudTooltip, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -9, 335 },
 	}
 end
@@ -205,27 +206,30 @@ local function details(x, y)
 end
 -- The addon DBM counts down to what a boss does next in large bars, by itself right where the tracker is. They go above your target, with its own
 -- settings, and its lists above you. Only what lies over the middle is moved, and only once: where you put it later, it stays
-local BOSS = { { "bars", "Huge", "Timer", 390, 60 }, { "list", "InfoFrame", "", -350, 130 }, { "range", "RangeFrame", "", -350, -10 }, { "radar", "RangeFrameRadar", "", -350, -10 } }
+local BOSS = { { "bars", "Huge", "Timer", 390, 60 }, { "small", "", "Timer", -385, -260 }, { "list", "InfoFrame", "", -350, 130 }, { "range", "RangeFrame", "", -350, -10 }, { "radar", "RangeFrameRadar", "", -350, -10 } }
 local function boss(back)
 	local bars, core = rawget(_G, "DBT"), rawget(_G, "DBM")
 	bars, core = type(bars) == "table" and bars.Rearrange and bars.Options, type(core) == "table" and core.Options
 	if not bars or not core or InCombatLockdown() then return end
 	local kept = app.db.before.dbm or {}
 	for _, b in ipairs(BOSS) do
-		local o, k = b[1] == "bars" and bars or core, b[2] .. b[3]
+		local small = b[1] == "small" -- those lie beside the minimap, where the quests are now
+		local o, k = (small or b[1] == "bars") and bars or core, b[2] .. b[3]
 		local x, y = o[k .. "X"], o[k .. "Y"]
 		if back then
 			local was = kept[b[1]]
 			if was then o[k .. "Point"], o[k .. "X"], o[k .. "Y"] = was[1], was[2], was[3] end
-		elseif not app.db.before.dbm and o[k .. "Point"] == "CENTER" and type(x) == "number" and type(y) == "number" and math.abs(x) < 260 and y < 40 and y > -320 then
-			kept[b[1]] = { "CENTER", x, y }
+		elseif kept[b[1]] == nil and type(x) == "number" and type(y) == "number" and (small and o.TimerPoint == "TOPRIGHT" and x > -330
+			or not small and o[k .. "Point"] == "CENTER" and math.abs(x) < 260 and y < 40 and y > -320) then
+			kept[b[1]] = { o[k .. "Point"], x, y }
 			o[k .. "X"], o[k .. "Y"] = b[4], b[5]
 		end
 	end
+	kept.rev = REV
 	app.db.before.dbm = not back and kept or nil
 	pcall(DBT.Rearrange, DBT)
 end
-function H.Boss() if app.db.before and not app.db.before.dbm then boss() end end
+function H.Boss() if app.db.before and (app.db.before.dbm or {}).rev ~= REV then boss() end end
 function H.Arranged()
 	if not (rawget(_G, "C_EditMode") and C_EditMode.GetLayouts and rawget(_G, "EditModePresetLayoutManager")) then return nil end
 	local ok, info = pcall(layouts)
