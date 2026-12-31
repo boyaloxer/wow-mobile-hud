@@ -33,11 +33,11 @@ function H.Quests()
 				if not o.finished then
 					open = true
 					local text = tostring(o.text or ""):gsub("^%s*%d+/%d+%s*", ""):gsub("%s*:%s*%d+/%d+%s*$", "")
-					q.lines[#q.lines + 1] = { text, m > 1 and n .. "/" .. m or "" }
+					if text:find("%S") then q.lines[#q.lines + 1] = { text, m > 1 and n .. "/" .. m or "" } end -- (some have no words)
 				end
 			end
 			q.done = H.Try(Q.IsComplete, id) or H.Try(Q.ReadyForTurnIn, id) or not open and need > 0
-			q.share = not q.done and need > 1 and have / need or nil
+			q.share = not q.done and need > 1 and have > 0 and have / need or nil -- (a bar with nothing in it is only one line more)
 			list[#list + 1], q.n, q.here = q, i, H.Try(Q.IsOnMap, id) and true or false
 		end
 	end
@@ -99,6 +99,7 @@ local function set(r, q)
 		end
 		t[1]:SetShown(l ~= nil) t[2]:SetShown(l ~= nil)
 		if l then
+			t[1]:SetWidth(l[2] == "" and W - 32 or W - 82)
 			t[1]:SetText(l[1]) t[2]:SetText(l[2])
 			t[1]:SetPoint("TOPLEFT", r, "TOPLEFT", 16, -y)
 			t[2]:SetPoint("TOPRIGHT", r, "TOPRIGHT", -16, -y)
@@ -112,9 +113,23 @@ local function set(r, q)
 end
 local function draw()
 	due = nil
-	if not card or not card:IsShown() then return end
+	if not card or not H.running.quests and not H.starting then return end
 	local list, all = H.Quests()
 	local y, shown = TOP, 0
+	local how = H.QuestView()
+	card:SetShown(how ~= "closed")
+	card.count:SetText("") card.count:SetText(all)
+	UI.SetGlyph(card.fold.g, how == "small" and "down" or "up")
+	if how ~= "open" then
+		for _, r in ipairs(rows) do r:Hide() end
+		card.more:Hide()
+		card.left = 0
+		card:SetWidth(168)
+		card:SetHeight(38)
+		card:SetAlpha(1)
+		return
+	end
+	card:SetWidth(W)
 	card.from = math.max(0, math.min(card.from or 0, #list - 1)) -- how far it was turned with the mouse wheel
 	for i = 1, math.max(#list - card.from, #rows) do
 		local r = rows[i] or row(i)
@@ -128,13 +143,20 @@ local function draw()
 		end
 		r:SetShown(shown == i)
 	end
-	card.count:SetText(all)
 	card.left = #list - card.from - shown
 	card.more:SetShown(card.left > 0 or card.from > 0)
 	card.more:SetText(card.left > 0 and "Scroll for " .. card.left .. " more" or "Scroll up for the first ones")
 	if card.more:IsShown() then y = y + 22 end
 	card:SetHeight(y + 6)
 	card:SetAlpha(#list > 0 and 1 or 0)
+end
+-- how the card is: "open", "small" (its title only) or "closed". H.QuestView(how) changes and keeps it
+function H.QuestView(how)
+	if how then
+		app.db.view = how ~= "open" and how or nil
+		if card then card.from = 0 draw() end
+	end
+	return app.db.view or "open"
 end
 local function soon() if not due then due = true app:After(.2, draw) end end
 
@@ -167,9 +189,28 @@ local function build()
 		app.db.at = { card:GetRight() - UIParent:GetRight(), card:GetTop() - UIParent:GetTop() }
 		place()
 	end)
-	UI.Text(card, "Quests", { size = 16, weight = "bold", color = "white" }):SetPoint("LEFT", card, "TOPLEFT", 16, -21)
-	card.count = UI.Text(card, "", { size = 13, color = { .8, .83, .85 }, justify = "RIGHT", width = 40 })
-	card.count:SetPoint("RIGHT", card, "TOPRIGHT", -16, -21)
+	local title = UI.Text(card, "Quests", { size = 16, weight = "bold", color = "white" })
+	title:SetPoint("LEFT", card, "TOPLEFT", 16, -20)
+	card.count = UI.Text(card, "", { size = 13, color = { .72, .76, .79 } })
+	card.count:SetPoint("LEFT", title, "RIGHT", 8, 0)
+	-- smaller, and away: it stays so, also after a /reload
+	local function button(glyph, x, tip, fn)
+		local b = CreateFrame("Button", nil, card)
+		b:SetSize(26, 26)
+		b:SetPoint("CENTER", card, "TOPRIGHT", x, -20)
+		b:SetFrameLevel(top:GetFrameLevel() + 3)
+		b.g = UI.Glyph(b, glyph, 14, { .8, .84, .87 })
+		b.g:SetPoint("CENTER")
+		b:SetScript("OnEnter", function(self)
+			UI.Paint(b.g, "SetVertexColor", { .5, .88, 1 })
+			if GameTooltip and GameTooltip.SetOwner then GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT") GameTooltip:SetText(tip()) GameTooltip:Show() end
+		end)
+		b:SetScript("OnLeave", function() UI.Paint(b.g, "SetVertexColor", { .8, .84, .87 }) if GameTooltip then GameTooltip:Hide() end end)
+		b:SetScript("OnClick", fn)
+		return b
+	end
+	card.shut = button("close", -20, function() return "Close. /hud brings it back" end, function() H.QuestView("closed") print("|cff8576ffGlass HUD|r Quests closed. |cffffd100/hud|r brings them back.") end)
+	card.fold = button("up", -46, function() return H.QuestView() == "open" and "Make it small" or "Show the quests" end, function() H.QuestView(H.QuestView() == "open" and "small" or "open") end)
 	card.more = UI.Text(card, "", { size = 11, color = { .8, .83, .85 }, justify = "CENTER", width = W - 32 })
 	card.more:SetPoint("BOTTOM", card, "BOTTOM", 0, 10)
 	away = CreateFrame("Frame")
@@ -206,9 +247,10 @@ H.Part({
 			hooksecurefunc(game, "SetAlpha", function(_, a) if H.running.quests and H.Read(a) ~= 0 then H.Hide() end end)
 		end
 		place()
-		card:Show()
+		H.starting = true
 		for e in ("ZONE_CHANGED_NEW_AREA QUEST_LOG_UPDATE QUEST_WATCH_LIST_CHANGED QUEST_WATCH_UPDATE QUEST_ACCEPTED QUEST_REMOVED"):gmatch("%S+") do app:RegisterEvent(e, soon) end
 		draw()
+		H.starting = nil
 	end,
 	off = function()
 		if not card then return end

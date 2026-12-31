@@ -3,9 +3,9 @@
 -- Glass HUD: the game screen in the look of the phone. The game's own frames stay where they are and keep working: their clicks, debuffs, cast
 -- bars and places in Edit Mode. Only their artwork is made invisible, and ours lies over it. So everything can be turned off again at once.
 --   Glass.lua: a game icon under glass. Units.lua: your frame and your target's. Map.lua: the minimap. Quests.lua: the quests you follow.
---   Bars.lua: the action bars, the menu and the bags. Buffs.lua, Chat.lua.
+--   Bars.lua: the action bars, the menu and the bags. Buffs.lua. Chat.lua: with a scroll of its own. Damage.lua: the windows of Details.
 local _, H = ...
-if not WoWMobile:Supports(6) then H.old = true return print("Glass HUD needs a newer WoW Mobile. Update that one too.") end
+if not WoWMobile:Supports(7) then H.old = true return print("Glass HUD needs a newer WoW Mobile. Update that one too.") end
 local UI, AT = WoWMobile.UI, "Interface\\AddOns\\WoWMobile_HUD\\"
 H.parts, H.running = {}, {}
 
@@ -14,6 +14,11 @@ function H.Read(v)
 	local hidden = rawget(_G, "issecretvalue")
 	if hidden and hidden(v) then return nil end
 	return v
+end
+-- is there anything? A hidden value can't even be compared with nil
+function H.Has(v)
+	local hidden = rawget(_G, "issecretvalue")
+	return hidden and hidden(v) or v ~= nil
 end
 function H.Try(f, ...)
 	if not f then return nil end
@@ -57,7 +62,7 @@ end
 
 -- How the game's own frames are built in this version of it: their names, sizes and pictures, no texts. Written down once per version of this
 -- addon, for whoever fits the glass to them. It stays in WTF/Account/.../SavedVariables/WoWMobile.lua.
-local ROOTS = { "MinimapCluster", "MainActionBar", "MicroMenuContainer", "BagsBar", "MainStatusTrackingBarContainer", "BuffFrame", "ChatFrame1", "ChatFrame1Tab", "ChatFrame1EditBox", "TargetFrame", "ObjectiveTrackerFrame", "ActionButton1", "MultiBarBottomLeftButton1", "MainMenuBarBackpackButton", "CharacterMicroButton" }
+local ROOTS = { "MicroMenuContainer", "QuickJoinToastButton", "ChatFrameMenuButton", "ChatFrameChannelButton", "BagsBar", "MainStatusTrackingBarContainer", "BuffFrame", "ChatFrame1", "ChatFrame1Tab", "ChatFrame1EditBox", "TargetFrame", "ObjectiveTrackerFrame", "ActionButton1", "MainMenuBarBackpackButton", "MinimapCluster" }
 local function look()
 	local o, seen = {}, {}
 	local function say(depth, key, f)
@@ -80,13 +85,21 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.4", author = "boyaloxer", tablet = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.5", author = "boyaloxer", tablet = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
 		app:RegisterEvent("PLAYER_ENTERING_WORLD", function() app:After(1, function() H.Apply() for _, p in ipairs(H.parts) do if H.running[p.id] then p.refresh() end end end) end)
 		if app.db.lookAt ~= app.version then app:After(8, function() if not InCombatLockdown() then app.db.look, app.db.lookAt = look(), app.version end end) end
 		app:After(1, H.Apply) -- the game has put its frames in their places by then
+		-- what was written while the fonts were still loading may be empty; and some frames, like those of Details, come later
+		for _, sec in ipairs({ 2.5, 6, 12 }) do
+			app:After(sec, function()
+				H.Apply()
+				UI.Rewrite()
+				for _, p in ipairs(H.parts) do if H.running[p.id] then if p.anew then p.anew() end if not InCombatLockdown() then p.refresh() end end end
+			end)
+		end
 	end,
 	onStop = function()
 		for _, p in ipairs(H.parts) do if H.running[p.id] then H.running[p.id] = nil p.off() back(p.id) end end
@@ -108,13 +121,23 @@ app:AddScreen("main", {
 				body.Draw()
 			end } })
 		end
+		body.open = scroll:Add(UI.Button(scroll.body, { text = "Show the quests", onClick = function() H.QuestView("open") body.Draw() end }), 14)
 		body.put = scroll:Add(UI.Button(scroll.body, { text = "Put the quests back", style = "soft", onClick = function() app.db.at = nil if H.running.quests then H.parts.quests.refresh() end body.Draw() end }), 14)
 		scroll:Paragraph("Edit Mode moves everything, as always. Only the quests are dragged by their title.")
 		function body.Draw()
 			for i, p in ipairs(H.parts) do body.rows[i]:Set({ sub = wanted(p) and p.missing and "Not in this version of the game." or p.about }) end
+			body.open:SetShown(H.running.quests ~= nil and H.QuestView() ~= "open")
 			body.put:SetShown(app.db.at ~= nil)
 			scroll:Layout()
 		end
 	end,
 	onShow = function(body) body.Draw() end,
 })
+
+-- /hud: the quests come and go. /hud app: the switches
+SLASH_WOWMOBILEHUD1 = "/hud"
+SlashCmdList = SlashCmdList or {}
+SlashCmdList.WOWMOBILEHUD = function(text)
+	if tostring(text):lower():find("app") or not H.running.quests then return WoWMobile:OpenApp("hud") end
+	H.QuestView(H.QuestView() == "open" and "closed" or "open")
+end

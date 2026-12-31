@@ -3,10 +3,10 @@
 -- The action bars, the menu and the bags in glass, and the bar of experience under it
 local _, H = ...
 if H.old then return end
-local app = H.app
+local app, UI = H.app, WoWMobile.UI
+local G = function(n) return rawget(_G, n) end
 local BARS = { { "ActionButton", "MainActionBar", 12 }, { "MultiBarBottomLeftButton", "MultiBarBottomLeft", 12 }, { "MultiBarBottomRightButton", "MultiBarBottomRight", 12 }, { "MultiBarRightButton", "MultiBarRight", 12 }, { "MultiBarLeftButton", "MultiBarLeft", 12 },
 	{ "MultiBar5Button", "MultiBar5", 12 }, { "MultiBar6Button", "MultiBar6", 12 }, { "MultiBar7Button", "MultiBar7", 12 }, { "PetActionButton", "PetActionBar", 10 }, { "StanceButton", "StanceBar", 10 } }
-local G = function(n) return rawget(_G, n) end
 
 local function art(bar) -- the metal around a bar
 	for _, k in ipairs({ "BorderArt", "BackgroundArt", "EndCaps" }) do H.Fade("bars", bar[k]) end
@@ -14,6 +14,46 @@ local function art(bar) -- the metal around a bar
 		local pool = bar[k]
 		if type(pool) == "table" and pool.EnumerateActive then for d in pool:EnumerateActive() do H.Fade("bars", d) end end
 	end
+end
+-- the menu: a white symbol for each, where we know which it is. One we don't know keeps its picture, without the box around it
+local MENU = { Character = "person", Profession = "hammer", PlayerSpells = "book", Spellbook = "book", Talent = "target", Achievement = "shield", QuestLog = "exclaim", Guild = "flag", LFD = "eye", LFG = "eye", Collections = "horseshoe", EJ = "news", Housing = "layers", Store = "cart", MainMenu = "gear", Help = "question", PVP = "flag", Social = "person", WorldMap = "search" }
+local signs = {}
+local function menuButton(b)
+	local name = b.GetName and H.Try(b.GetName, b)
+	local kind = type(name) == "string" and name:match("^(%a+)MicroButton$")
+	if not kind then return end
+	for _, k in ipairs({ "Background", "PushedBackground", "Shadow", "PushedShadow" }) do if b[k] then H.Fade("bars", b[k]) end end
+	local glyph = MENU[kind]
+	if not glyph then return end
+	H.Bare("bars", b)
+	if kind == "Character" then H.Fade("bars", G("MicroButtonPortrait")) end
+	local g = signs[b]
+	if not g then
+		g = CreateFrame("Frame", nil, b)
+		g:SetAllPoints(b)
+		g:SetFrameLevel(b:GetFrameLevel() + 1)
+		g.sign = UI.Glyph(g, glyph, 19, "white")
+		g.sign:SetPoint("CENTER")
+		if b.HookScript then
+			b:HookScript("OnEnter", function() UI.Paint(g.sign, "SetVertexColor", { .5, .88, 1 }) end)
+			b:HookScript("OnLeave", function() UI.Paint(g.sign, "SetVertexColor", "white") end)
+		end
+		signs[b] = g
+	end
+	g.sign:SetAlpha(b.IsEnabled and H.Try(b.IsEnabled, b) == false and .35 or .92)
+	g:Show()
+end
+local rims = {}
+local function rim(c) -- the bar of experience, or of a reputation: glass over its edge
+	if not rims[c] then
+		local f = CreateFrame("Frame", nil, c)
+		f:SetPoint("TOPLEFT", c, "TOPLEFT", -2, 2)
+		f:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", 2, -2)
+		f:SetFrameLevel(c:GetFrameLevel() + 8)
+		UI.Over(f, 7, .001, "small")
+		rims[c] = f
+	end
+	rims[c]:Show()
 end
 local function draw()
 	if InCombatLockdown() then return end
@@ -42,11 +82,12 @@ local function draw()
 	if menu then
 		art(menu)
 		if G("MicroMenuContainer") then art(MicroMenuContainer) end
+		for _, b in ipairs({ menu:GetChildren() }) do menuButton(b) end
 		H.Pane("bars", "MicroMenu", menu, { menu })
 	end
 	for _, n in ipairs({ "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }) do
 		local c = G(n)
-		if c then H.Fade("bars", c.BarFrameTexture) art(c) end
+		if c then H.Fade("bars", c.BarFrameTexture) art(c) rim(c) end
 	end
 end
 H.Part({
@@ -57,6 +98,10 @@ H.Part({
 		local function soon() if not InCombatLockdown() then app:After(.3, function() if H.running.bars then draw() end end) end end
 		for e in ("EDIT_MODE_LAYOUTS_UPDATED ACTIONBAR_SHOWGRID ACTIONBAR_HIDEGRID UPDATE_SHAPESHIFT_FORMS PET_BAR_UPDATE PLAYER_SPECIALIZATION_CHANGED UPDATE_BONUS_ACTIONBAR UI_SCALE_CHANGED"):gmatch("%S+") do app:RegisterEvent(e, soon) end
 	end,
-	off = function() H.Unglass("bars") H.NoPanes("bars") end,
+	off = function()
+		H.Unglass("bars") H.NoPanes("bars")
+		for _, g in pairs(signs) do g:Hide() end
+		for _, f in pairs(rims) do f:Hide() end
+	end,
 	refresh = draw, peace = draw,
 })

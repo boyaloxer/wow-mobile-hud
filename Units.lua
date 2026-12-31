@@ -117,7 +117,7 @@ local function all(f)
 	local u = f.unit
 	if not H.Try(UnitExists, u) then return end
 	local first, last = UnitName(u) -- players have two names here
-	if last ~= nil and H.Read(last) ~= "" then f.title:SetFormattedText("%s %s", first, last) else f.title:SetText(first) end
+	if H.Has(last) and H.Read(last) ~= "" then f.title:SetFormattedText("%s %s", first, last) else f.title:SetText(first) end
 	local n, kind = H.Try(UnitLevel, u), H.Try(UnitClassification, u)
 	f.badge.t:SetText(n and (n < 1 and "??" or n .. ((kind == "elite" or kind == "rareelite") and "+" or "")) or "")
 	f.badge:SetWidth(math.max(22, f.badge.t:GetStringWidth() + 10))
