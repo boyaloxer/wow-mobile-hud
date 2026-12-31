@@ -53,10 +53,18 @@ local function slot(b)
 		ring:SetTexture(GLOW)
 		ring:SetAllPoints(s.icon)
 		rings[b] = ring
+		-- An empty slot has a picture of its own, and only the glass is to be left of it. The game says itself which one it draws, each time it does:
+		-- while the bags are sorted, asking what lies in a slot can give another answer than what is drawn there a moment later.
+		if type(b.SetItemButtonTexture) == "function" then
+			hooksecurefunc(b, "SetItemButtonTexture", function(_, picture)
+				if not H.running.bags then return end
+				s.icon:SetAlpha(H.Has(picture) and 1 or 0)
+				if H.Has(picture) then s.icon:SetTexCoord(.07, .93, .07, .93) end
+			end)
+		end
 	end
 	local bag = b.GetBagID and H.Try(b.GetBagID, b)
 	local info = bag and C_Container and H.Try(C_Container.GetContainerItemInfo, bag, b:GetID())
-	-- an empty slot has a picture of its own too: only the glass is left of it
 	s.icon:SetAlpha(info and 1 or 0)
 	if info then s.icon:SetTexCoord(.07, .93, .07, .93) end
 	local q = info and H.Read(info.quality)
@@ -318,7 +326,14 @@ local function cover()
 	end
 	aim()
 end
-ears:SetScript("OnEvent", function() if H.running.bags then aim() end end)
+local settle -- when the bags have come to rest: once more, all of them
+ears:SetScript("OnEvent", function(_, event)
+	if not H.running.bags then return end
+	if event ~= "BAG_UPDATE_DELAYED" then return aim() end
+	if settle then return end
+	settle = true
+	app:After(.3, function() settle = nil if H.running.bags then for _, f in ipairs(frames()) do slots(f) end end end)
+end)
 H.covers = covers
 
 local hooked = false
@@ -338,7 +353,7 @@ H.Part({
 			if G("UpdateContainerFrameAnchors") then hooksecurefunc("UpdateContainerFrameAnchors", function() if H.running.bags then layout() end end) end
 			if G("MoneyFrame_Update") then hooksecurefunc("MoneyFrame_Update", function() local f = G("ContainerFrameCombinedBags") if H.running.bags and joined and f and skins[f] then coins(f) end end) end
 		end
-		for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "CURSOR_CHANGED", "BAG_CONTAINER_UPDATE", "CVAR_UPDATE" }) do pcall(ears.RegisterEvent, ears, e) end
+		for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "CURSOR_CHANGED", "BAG_CONTAINER_UPDATE", "CVAR_UPDATE", "BAG_UPDATE_DELAYED" }) do pcall(ears.RegisterEvent, ears, e) end
 		cover()
 		layout()
 	end,

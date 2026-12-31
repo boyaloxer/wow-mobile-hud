@@ -327,14 +327,16 @@ local function draws()
 					p:Hide()
 					edits[e] = p
 					if e.HookScript then -- only while you type: an empty box lies there all the time otherwise
-						e:HookScript("OnEditFocusGained", function() p:SetShown(H.running.chat and true or false) if views[f] and H.running.chat then room(views[f], true) end end)
-						e:HookScript("OnEditFocusLost", function() p:Hide() if views[f] then room(views[f], false) end end)
+						e:HookScript("OnEditFocusGained", function() e:EnableMouse(true) p:SetShown(H.running.chat and true or false) if views[f] and H.running.chat then room(views[f], true) end end)
+						e:HookScript("OnEditFocusLost", function() if H.running.chat then e:EnableMouse(false) end p:Hide() if views[f] then room(views[f], false) end end)
 					end
 				end
 				if not places[e] then
 					places[e] = {}
 					for k = 1, e:GetNumPoints() do places[e][k] = { e:GetPoint(k) } end
 				end
+				-- it lies unseen over the newest lines while nobody types: a click there is for an item or a name in them, not for it
+				if e.EnableMouse then e:EnableMouse(e.HasFocus and H.Try(e.HasFocus, e) or false) end
 				e:ClearAllPoints()
 				e:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", -6, -4)
 				e:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 12, -4)
@@ -369,7 +371,7 @@ H.Part({
 		for _, v in pairs(views) do v.on = nil v:Hide() v:SetScript("OnUpdate", nil) end
 		for t, f in pairs(moved) do t:SetParent(f) end
 		moved = {}
-		for e, l in pairs(places) do if #l > 0 then e:ClearAllPoints() for _, p in ipairs(l) do e:SetPoint(unpack(p)) end end end
+		for e, l in pairs(places) do if e.EnableMouse then e:EnableMouse(true) end if #l > 0 then e:ClearAllPoints() for _, p in ipairs(l) do e:SetPoint(unpack(p)) end end end
 		places = {}
 		for _, l in ipairs({ panes, edits, words }) do for _, p in pairs(l) do p:Hide() end end
 		H.NoDrops("chat")
