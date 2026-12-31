@@ -12,4 +12,4 @@ For WoW Forever. Needs WoW Mobile 3.0.0-alpha44 or newer. Tests: `python3 tools/
 
 GPL-2.0-only. Copyright (C) 2026 boyaloxer.
 
-On the frames: shields and heals on their way, threat as the color of the ring, and small signs for leader, role, PvP, rest, ready checks, raid group and quest bosses. Not shown, though the game's own frames have it: what a spell will cost of your mana, effects that eat healing, the trail of health just lost, and the countdown of the PvP flag. Party, raid and boss frames are not touched.
+On the frames: shields, heals on their way and what swallows them, what the spell you are casting will cost, threat as the color of the ring, and small signs for leader, role, PvP, rest, ready checks, raid group and quest bosses. Not shown, though the game's own frames have it: the trail of health just lost, and the countdown of the PvP flag. Party, raid and boss frames are not touched.

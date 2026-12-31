@@ -52,8 +52,18 @@ local function onTop(b, after, c, a)
 	o:SetValue(0)
 	return o
 end
+-- the last piece of what a bar shows, in another color
+local function lastOf(b, c, a)
+	local o = onTop(b, b:GetStatusBarTexture(), c, a)
+	o:ClearAllPoints()
+	o:SetPoint("TOPRIGHT", b:GetStatusBarTexture(), "TOPRIGHT", 0, 0)
+	o:SetReverseFill(true)
+	return o
+end
 local function extras(f)
 	local b = f.health
+	b.eaten = lastOf(b, { .36, .05, .13 }, .85) -- what will swallow heals before they reach the health
+	if f.unit == "player" then f.power.cost = lastOf(f.power, { 1, 1, 1 }, .55) end -- what the spell you are casting will take
 	b.heal = onTop(b, b:GetStatusBarTexture(), { .3, .8, .46 }, .5)
 	b.shield = onTop(b, b.heal.fill, { .3, .56, .9 }, .95)
 	local stripes = b.shield:CreateTexture(nil, "OVERLAY") -- the game's own pattern for shields
@@ -73,6 +83,10 @@ local function onTheWay(f)
 	if not b.heal then return end
 	local most, now = UnitHealthMax(u), UnitHealth(u)
 	local heal, shield = amount(rawget(_G, "UnitGetIncomingHeals"), u), amount(rawget(_G, "UnitGetTotalAbsorbs"), u)
+	local eaten = amount(rawget(_G, "UnitGetTotalHealAbsorbs"), u)
+	local e, w = H.Read(eaten), H.Read(heal)
+	if e and w and e > 0 then heal, eaten = math.max(0, w - e), math.max(0, e - w) end -- one is used up by the other
+	b.eaten:SetMinMaxValues(0, most) b.eaten:SetValue(eaten)
 	b.heal:SetMinMaxValues(0, most) b.heal:SetValue(heal)
 	b.shield:SetMinMaxValues(0, most) b.shield:SetValue(shield)
 	-- no room after the health for all of the shield: it lies over the end of the bar, so that you see one at full health too
@@ -234,11 +248,23 @@ local function power(f)
 	local ok, _, kind = pcall(UnitPowerType, u)
 	local c = POWER[ok and H.Read(kind) or "MANA"] or POWER.MANA
 	f.power:SetStatusBarColor(c[1], c[2], c[3])
+	if f.power.cost then f.power.cost:SetMinMaxValues(0, most) end
 	if f.mana then
 		local mana = ok and H.Read(kind) and kind ~= "MANA" and H.Read(UnitPowerMax(u, 0))
 		f.mana:SetShown(mana and mana > 0 or false)
 		if mana and mana > 0 then f.mana:SetMinMaxValues(0, mana) f.mana:SetValue(UnitPower(u, 0)) end
 	end
+end
+-- a cast begins, or one ends. Something instant in the middle of a cast changes nothing
+local function cost(f, spell)
+	local o, sum = f.power.cost, 0
+	if not o then return end
+	if spell then
+		local list = C_Spell and H.Try(C_Spell.GetSpellPowerCost, spell)
+		local kind = H.Try(UnitPowerType, f.unit)
+		for _, c in ipairs(type(list) == "table" and list or {}) do if H.Read(c.type) == kind and H.Has(c.cost) then sum = c.cost break end end
+	elseif H.Try(rawget(_G, "UnitCastingInfo"), f.unit) then return end
+	o:SetValue(sum)
 end
 local function colour(u)
 	if u == "player" then return GREEN end
@@ -336,7 +362,9 @@ H.Part({
 		fade()
 		local function on(events, fn) for e in events:gmatch("%S+") do app:RegisterEvent(e, function(u) each(fn, u) end) end end
 		on("UNIT_HEALTH UNIT_MAXHEALTH", health)
-		on("UNIT_HEAL_PREDICTION UNIT_ABSORB_AMOUNT_CHANGED", onTheWay)
+		on("UNIT_HEAL_PREDICTION UNIT_ABSORB_AMOUNT_CHANGED UNIT_HEAL_ABSORB_AMOUNT_CHANGED", onTheWay)
+		app:RegisterEvent("UNIT_SPELLCAST_START", function(u, _, spell) if u == "player" then cost(frames[1], spell) end end)
+		for e in ("UNIT_SPELLCAST_STOP UNIT_SPELLCAST_FAILED UNIT_SPELLCAST_INTERRUPTED UNIT_SPELLCAST_SUCCEEDED"):gmatch("%S+") do app:RegisterEvent(e, function(u) if u == "player" then cost(frames[1]) end end) end
 		on("UNIT_POWER_UPDATE UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER", power)
 		on("UNIT_NAME_UPDATE UNIT_LEVEL UNIT_PORTRAIT_UPDATE UNIT_FACTION UNIT_FLAGS UNIT_CONNECTION UNIT_CLASSIFICATION_CHANGED", all)
 		local function whole() each(all) end
