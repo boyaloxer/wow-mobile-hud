@@ -256,39 +256,50 @@ local function power(f)
 		if mana and mana > 0 then f.mana:SetMinMaxValues(0, mana) f.mana:SetValue(UnitPower(u, 0)) end
 	end
 end
--- Combo points: five pieces of glass under the bars of your target. Each is a bar of its own from one point to the next, so a hidden number does too
-local GEM = { 1, .8, .3 }
+-- Combo points, as the game has them: five drops around the upper corner by the picture of your target, filled from above. They follow the edge of the
+-- glass a little outside it, so they lie over nothing. Each is a bar of its own from one point to the next, so a hidden number fills them too
+local DROP, AWAY, APART, CORNER = 13, 9, 14.5, 22 -- how large, how far from the edge, from one to the next; and the corner of the glass
+local CIRCLE = "Interface\\AddOns\\WoWMobile\\Media\\circle"
+local function around(i) -- where the drop lies, from the upper left of the frame
+	local r = CORNER + AWAY
+	local turn = r * math.pi / 2 -- the way around the corner; what it is too short for goes on straight at both ends
+	local at = (i - 1) * APART - (4 * APART - turn) / 2
+	local x, y = W - CORNER, -CORNER
+	if at < 0 then return x + at, y + r end
+	if at > turn then return x + r, y - (at - turn) end
+	return x + r * math.sin(at / r), y + r * math.cos(at / r)
+end
 local function points(f)
 	if not f.gems then
 		f.gems = {}
-		local wide = (f.bar - 4 * 3) / 5
 		for i = 1, 5 do
-			local b = CreateFrame("StatusBar", nil, f)
-			b.file = "bar_thin"
-			b:SetSize(wide, 6)
-			UI.Box(b, 3, { 0, 0, 0 }, .55)
-			b:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-			masked(b, b:GetStatusBarTexture(), AT .. "pip"):SetAllPoints(b)
-			b:SetMinMaxValues(i - 1, i)
-			f.gems[i] = b
+			local d = CreateFrame("Frame", nil, f)
+			d:SetSize(DROP, DROP)
+			d:SetPoint("CENTER", f, "TOPLEFT", around(i))
+			local under = d:CreateTexture(nil, "BACKGROUND")
+			under:SetTexture(CIRCLE)
+			under:SetVertexColor(.035, .06, .075, .8)
+			under:SetAllPoints(d)
+			d.bar = CreateFrame("StatusBar", nil, d)
+			d.bar:SetSize(DROP - 3, DROP - 3)
+			d.bar:SetPoint("CENTER")
+			d.bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+			d.bar:SetStatusBarColor(.93, .2, .17)
+			masked(d.bar, d.bar:GetStatusBarTexture(), CIRCLE):SetAllPoints(d.bar)
+			d.bar:SetMinMaxValues(i - 1, i)
+			local over = CreateFrame("Frame", nil, d) -- the edge of the glass lies over the color
+			over:SetAllPoints(d)
+			over:SetFrameLevel(d.bar:GetFrameLevel() + 1)
+			UI.GlassRing(over, DROP + 1):SetPoint("CENTER")
+			f.gems[i] = d
 		end
 	end
-	local count = rawget(_G, "GetComboPoints")
-	local ok, n = pcall(count or error, "player", "target")
+	local ok, n = pcall(rawget(_G, "GetComboPoints") or error, "player", "target")
 	local most = H.Try(UnitPowerMax, "player", 4) or 0
 	local shown = ok and H.Has(n) and most > 0 and (H.Read(n) or 1) > 0
-	-- a rogue sees the empty ones too, on what can be fought
-	if ok and not shown and most > 0 and select(2, UnitClass("player")) == "ROGUE" and ask("UnitCanAttack", "player", "target") then shown = true end
-	local full = H.Read(n) and n >= math.min(most, 5)
-	for i, b in ipairs(f.gems) do
-		b:SetShown(shown and i <= most or false)
-		local low = f.power:IsShown() -- without mana they have its place
-		b:SetHeight(low and 6 or 8)
-		b:SetPoint("TOPLEFT", f, "TOPLEFT", f.x + (i - 1) * (b:GetWidth() + 3), low and -59 or -49)
-		if shown then
-			b:SetValue(n)
-			b:SetStatusBarColor(full and 1 or GEM[1], full and .5 or GEM[2], full and .22 or GEM[3])
-		end
+	for i, d in ipairs(f.gems) do
+		d:SetShown(shown and i <= most or false)
+		if shown then d.bar:SetValue(n) end
 	end
 end
 local function combo() if frames[2] and frames[2]:IsVisible() then points(frames[2]) end end

@@ -60,7 +60,7 @@ local function row(i)
 	local r = CreateFrame("Button", nil, card)
 	r:SetWidth(W)
 	r.line = fill(r, { 1, 1, 1 }, .12)
-	r.line:SetHeight(1)
+	if UI.Hair then UI.Hair(r.line) else r.line:SetHeight(1) end
 	r.line:SetPoint("TOPLEFT", 16, 0)
 	r.line:SetPoint("TOPRIGHT", -16, 0)
 	r.over = fill(r, { 1, 1, 1 }, .06)
