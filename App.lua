@@ -146,7 +146,7 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.28", author = "boyaloxer", tablet = true, early = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.29", author = "boyaloxer", tablet = true, early = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() H.Boss() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
@@ -252,6 +252,31 @@ local function details(x, y)
 	pcall(i.SaveMainWindowPosition, i)
 	return was
 end
+-- then it gets as wide as the glass around the menu and the bags under it. Once: how you make it later, it stays
+local function even()
+	local b, f, bag = app.db.before, rawget(_G, "DetailsBaseFrame1"), rawget(_G, "MainMenuBarBackpackButton")
+	if not b or b.even or not H.running.bars or not H.running.damage or InCombatLockdown() then return end
+	local i, x = f and f:IsVisible() and f.instance, bag and bag:IsVisible() and H.Read(bag:GetLeft())
+	if not i or not i.SaveMainWindowPosition or not x then return end
+	local base = UIParent:GetEffectiveScale()
+	x = (x + bag:GetWidth() / 2) * bag:GetEffectiveScale() / base
+	for _, p in ipairs(H.panes.bars or {}) do
+		if p:IsShown() and p:GetLeft() < x and p:GetRight() > x and p:GetBottom() < 60 then
+			local k = f:GetEffectiveScale() / base
+			local w = p:GetWidth() - 8 -- (its glass reaches four dots beyond it on each side)
+			local was, bottom = f:GetWidth() * k, f:GetBottom() * k
+			if math.abs(f:GetRight() * k + 4 - p:GetRight()) < 40 and math.abs(was - w) < 80 and bottom > p:GetTop() then
+				b.even, b.wide = true, b.wide or was / k
+				f:ClearAllPoints()
+				f:SetWidth(w / k)
+				f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", (p:GetLeft() + 4) / k, bottom / k)
+				pcall(i.SaveMainWindowPosition, i)
+				if i.InstanceRefreshRows then pcall(i.InstanceRefreshRows, i) end
+			end
+			return
+		end
+	end
+end
 -- The addon DBM counts down to what a boss does next in large bars, by itself right where the tracker is. They go above your target, with its own
 -- settings, and its lists above you. Only what lies over the middle is moved, and only once: where you put it later, it stays
 local BOSS = { { "bars", "Huge", "Timer", 390, 60 }, { "small", "", "Timer", -385, -260 }, { "list", "InfoFrame", "", -350, 130 }, { "range", "RangeFrame", "", -350, -10 }, { "radar", "RangeFrameRadar", "", -350, -10 } }
@@ -277,7 +302,10 @@ local function boss(back)
 	app.db.before.dbm = not back and kept or nil
 	pcall(DBT.Rearrange, DBT)
 end
-function H.Boss() if app.db.before and (app.db.before.dbm or {}).rev ~= REV then boss() end end
+function H.Boss()
+	if app.db.before and (app.db.before.dbm or {}).rev ~= REV then boss() end
+	even()
+end
 function H.Arranged()
 	if not (rawget(_G, "C_EditMode") and C_EditMode.GetLayouts and rawget(_G, "EditModePresetLayoutManager")) then return nil end
 	local ok, info = pcall(layouts)
@@ -316,7 +344,7 @@ function H.Arrange()
 	-- what isn't the game's: once, and remembered for the way back
 	local was = details(nil, 124)
 	app.db.before = app.db.before or { quests = app.db.at or false, details = was }
-	app.db.before.names = app.db.before.names or {}
+	app.db.before.names, app.db.before.even = app.db.before.names or {}, nil
 	if now.layoutName ~= MINE then app.db.before.names[H.Me()] = now.layoutName end
 	app.db.at = { -12, "map" }
 	H.Boss()
@@ -330,6 +358,7 @@ function H.Unarrange()
 	for i, l in ipairs(info.layouts) do if l.layoutName == name then at = i end end
 	C_EditMode.SetActiveLayout(at)
 	app.db.at = b.quests or nil
+	if b.wide and rawget(_G, "DetailsBaseFrame1") then DetailsBaseFrame1:SetWidth(b.wide) end
 	if b.details then details(b.details[1], b.details[2]) end
 	if b.dbm then boss(true) end
 	app.db.before = nil
