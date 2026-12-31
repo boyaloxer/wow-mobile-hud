@@ -105,10 +105,10 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.22", author = "boyaloxer", tablet = true, early = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.23", author = "boyaloxer", tablet = true, early = true,
 	onInit = function(app)
 		app.db.fault = nil
-		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
+		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() H.Boss() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
 		-- All of it is put in place while the loading screen still covers the world: nobody is to see the game's frames first. Some of what it
 		-- needs comes a moment later, though: names, the places of Edit Mode, the windows of Details, and texts written while a font was still
 		-- loading stay empty. So it is gone over again, often in the first second.
@@ -139,6 +139,7 @@ app = WoWMobile:RegisterApp({
 		end)
 		if app.db.lookAt ~= app.version then app:After(8, function() if not InCombatLockdown() then app.db.look, app.db.lookAt = look(), app.version end end) end
 		for _, sec in ipairs({ 0, 1, 2.5, 6, 12 }) do app:After(sec, pass) end
+		app:After(4, function() H.Boss() end) -- (it has read its own settings by then)
 	end,
 	onStop = function()
 		for _, p in ipairs(H.parts) do if H.running[p.id] then H.running[p.id] = nil p.off() back(p.id) end end
@@ -202,6 +203,29 @@ local function details(x, y)
 	pcall(i.SaveMainWindowPosition, i)
 	return was
 end
+-- The addon DBM counts down to what a boss does next in large bars, by itself right where the tracker is. They go above your target, with its own
+-- settings, and its lists above you. Only what lies over the middle is moved, and only once: where you put it later, it stays
+local BOSS = { { "bars", "Huge", "Timer", 390, 60 }, { "list", "InfoFrame", "", -350, 130 }, { "range", "RangeFrame", "", -350, -10 }, { "radar", "RangeFrameRadar", "", -350, -10 } }
+local function boss(back)
+	local bars, core = rawget(_G, "DBT"), rawget(_G, "DBM")
+	bars, core = type(bars) == "table" and bars.Rearrange and bars.Options, type(core) == "table" and core.Options
+	if not bars or not core or InCombatLockdown() then return end
+	local kept = app.db.before.dbm or {}
+	for _, b in ipairs(BOSS) do
+		local o, k = b[1] == "bars" and bars or core, b[2] .. b[3]
+		local x, y = o[k .. "X"], o[k .. "Y"]
+		if back then
+			local was = kept[b[1]]
+			if was then o[k .. "Point"], o[k .. "X"], o[k .. "Y"] = was[1], was[2], was[3] end
+		elseif not app.db.before.dbm and o[k .. "Point"] == "CENTER" and type(x) == "number" and type(y) == "number" and math.abs(x) < 260 and y < 40 and y > -320 then
+			kept[b[1]] = { "CENTER", x, y }
+			o[k .. "X"], o[k .. "Y"] = b[4], b[5]
+		end
+	end
+	app.db.before.dbm = not back and kept or nil
+	pcall(DBT.Rearrange, DBT)
+end
+function H.Boss() if app.db.before and not app.db.before.dbm then boss() end end
 function H.Arranged()
 	if not (rawget(_G, "C_EditMode") and C_EditMode.GetLayouts and rawget(_G, "EditModePresetLayoutManager")) then return nil end
 	local ok, info = pcall(layouts)
@@ -242,6 +266,7 @@ function H.Arrange()
 	app.db.before.names = app.db.before.names or {}
 	if now.layoutName ~= MINE then app.db.before.names[H.Me()] = now.layoutName end
 	app.db.at = { -12, "map" }
+	H.Boss()
 end
 function H.Unarrange()
 	if InCombatLockdown() then return "You're in a fight. Try again when it's over." end
@@ -253,6 +278,7 @@ function H.Unarrange()
 	C_EditMode.SetActiveLayout(at)
 	app.db.at = b.quests or nil
 	if b.details then details(b.details[1], b.details[2]) end
+	if b.dbm then boss(true) end
 	app.db.before = nil
 end
 -- who you are: players have two names here
