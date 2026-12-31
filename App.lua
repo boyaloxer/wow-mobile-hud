@@ -146,7 +146,7 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.27", author = "boyaloxer", tablet = true, early = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.28", author = "boyaloxer", tablet = true, early = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() H.Boss() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
@@ -198,16 +198,16 @@ H.app = app
 -- A place for everything: a layout of Edit Mode of our own, beside those you have. It begins as a copy of the one you use, so all we don't name stays
 -- as it is. Rows of twelve in the middle, you and your target on either side of the tracker, chat to the left, bags and menu to the right.
 ---------------------------------------------------------------------------
-local MINE, WIDE, REV = "WoW Mobile", 1700, 4 -- REV: when the places below change
+local MINE, WIDE, REV = "WoW Mobile", 1700, 5 -- REV: when the places below change
 local function layout()
 	local S, B, A = Enum.EditModeSystem, Enum.EditModeActionBarSystemIndices, Enum.EditModeActionBarSetting
 	local U, F, C = Enum.EditModeUnitFrameSystemIndices, Enum.EditModeAuraFrameSetting, Enum.EditModeChatFrameSetting
 	local row = { [A.Orientation] = 0, [A.NumRows] = 1, [A.NumIcons] = 12 }
 	-- (the glass of all of them ends six dots over the lower edge of the screen)
-	return { -- what, which of them, its corner, the corner of the screen, how far from that, settings
+	return { -- what, which of them, its corner, the corner of the screen, how far from that, settings, and what else than the screen it hangs on
 		{ S.ActionBar, B.MainBar, "BOTTOM", "BOTTOM", 0, 29, row }, { S.ActionBar, B.Bar2, "BOTTOM", "BOTTOM", 0, 76, row }, { S.ActionBar, B.Bar3, "BOTTOM", "BOTTOM", 0, 123, row },
-		{ S.ActionBar, B.RightBar1, "BOTTOM", "BOTTOM", 434, 11, { [A.Orientation] = 0, [A.NumRows] = 3, [A.NumIcons] = 12 } }, -- a block of four by three
-		{ S.ActionBar, B.StanceBar, "BOTTOMLEFT", "BOTTOM", 341, 162 }, { S.ActionBar, B.PossessActionBar, "BOTTOMLEFT", "BOTTOM", 341, 162 }, { S.ActionBar, B.PetActionBar, "BOTTOMLEFT", "BOTTOM", 341, 200 },
+		{ S.ActionBar, B.RightBar1, "BOTTOMLEFT", "BOTTOMRIGHT", 60, 0, { [A.Orientation] = 0, [A.NumRows] = 3, [A.NumIcons] = 12 }, "MainActionBar" }, -- a block of four by three: it hangs on the main bar, so its rows are level with those in the middle
+		{ S.ActionBar, B.StanceBar, "BOTTOMLEFT", "BOTTOM", 341, 180 }, { S.ActionBar, B.PossessActionBar, "BOTTOMLEFT", "BOTTOM", 341, 180 }, { S.ActionBar, B.PetActionBar, "BOTTOMLEFT", "BOTTOM", 341, 218 },
 		{ S.StatusTrackingBar, 1, "BOTTOM", "BOTTOM", 0, 11, { [Enum.EditModeStatusTrackingBarSetting.Size] = 0 } }, { S.StatusTrackingBar, 2, "BOTTOM", "BOTTOM", 0, 171, { [Enum.EditModeStatusTrackingBarSetting.Size] = 0 } }, -- (half as wide)
 		{ S.CastBar, nil, "BOTTOM", "BOTTOM", 0, 206, { [Enum.EditModeCastBarSetting.LockToPlayerFrame] = 0 } },
 		{ S.UnitFrame, U.Player, "BOTTOM", "BOTTOM", -285, 288 }, { S.UnitFrame, U.Target, "BOTTOM", "BOTTOM", 285, 288 },
@@ -224,7 +224,7 @@ local function change(systems)
 		for _, s in ipairs(systems) do
 			if s.system == w[1] and s.systemIndex == w[2] then
 				s.isInDefaultPosition, s.anchorInfo2 = false, nil
-				s.anchorInfo = { point = w[3], relativeTo = "UIParent", relativePoint = w[4], offsetX = w[5], offsetY = w[6] }
+				s.anchorInfo = { point = w[3], relativeTo = w[8] and rawget(_G, w[8]) and w[8] or "UIParent", relativePoint = w[4], offsetX = w[5], offsetY = w[6] }
 				for _, o in ipairs(s.settings) do if w[7] and w[7][o.setting] then o.value = w[7][o.setting] end end
 			end
 		end
