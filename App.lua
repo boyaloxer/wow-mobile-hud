@@ -66,12 +66,14 @@ local ROOTS = { "MicroMenuContainer", "QuickJoinToastButton", "ChatFrameMenuButt
 local function look()
 	local o, seen = {}, {}
 	local function say(depth, key, f)
-		if #o >= 900 or type(f) ~= "table" or seen[f] or type(rawget(f, 0)) ~= "userdata" and not f.GetObjectType then return end
+		if #o >= 900 or key == "Selection" or type(f) ~= "table" or seen[f] or type(rawget(f, 0)) ~= "userdata" and not f.GetObjectType then return end
 		seen[f] = true
 		local kind = H.Try(f.GetObjectType, f) or "?"
 		if kind == "FontString" or f.IsForbidden and H.Try(f.IsForbidden, f) then return end
+		local pic = kind == "Texture" and H.Try(f.GetAtlas, f) or kind == "Texture" and H.Try(f.GetTexture, f) or ""
+		if type(pic) == "number" and pic < 0 then return end -- one of an addon's
 		local w, h = H.Try(f.GetWidth, f), H.Try(f.GetHeight, f)
-		o[#o + 1] = ("%s%s %s %sx%s%s %s"):format(("."):rep(depth), key, kind, w and math.floor(w + .5) or "?", h and math.floor(h + .5) or "?", H.Try(f.IsShown, f) and "" or " hidden", kind == "Texture" and tostring(H.Try(f.GetAtlas, f) or H.Try(f.GetTexture, f) or "") or "")
+		o[#o + 1] = ("%s%s %s %sx%s%s %s"):format(("."):rep(depth), key, kind, w and math.floor(w + .5) or "?", h and math.floor(h + .5) or "?", H.Try(f.IsShown, f) and "" or " hidden", tostring(pic))
 		if depth >= 4 or not f.GetChildren then return end
 		local names = {}
 		for k, v in pairs(f) do if type(k) == "string" and type(v) == "table" then names[v] = k end end
@@ -85,7 +87,7 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.5", author = "boyaloxer", tablet = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.6", author = "boyaloxer", tablet = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)

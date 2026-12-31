@@ -108,11 +108,11 @@ function H.Glass(part, b, empty)
 	end
 	s.edge:Show()
 	s.under:SetShown(empty and true or false)
-	for _, k in ipairs(ART) do if b[k] then H.Fade(part, b[k]) end end
-	H.Fade(part, b.GetNormalTexture and b:GetNormalTexture())
+	for _, k in ipairs(ART) do H.Blank(part, b, b[k]) end
+	H.Blank(part, b, b.GetNormalTexture and b:GetNormalTexture())
 	shape(b, s)
 	-- the keys keep the game's letters: it shows a dot there that ours haven't got
-	H.Font(part, b.Count or b.count) H.Font(part, b.Duration or b.duration)
+	H.Font(part, b.Count or b.count) H.Font(part, b.Duration or b.duration, "")
 	return s
 end
 function H.Unglass(part)
@@ -126,6 +126,7 @@ function H.Unglass(part)
 			s.edge:Hide() s.under:Hide()
 		end
 	end
+	H.Unblank(part)
 	for t, f in pairs(fonts[part] or {}) do t:SetFont(f[1], f[2], f[3] or "") end
 	fonts[part] = nil
 end
@@ -142,7 +143,7 @@ function H.Drop(part, b, glyph, size, x, y)
 		d:SetFrameLevel(b:GetFrameLevel() + 1)
 		UI.Over(d, size / 2, .62, "small")
 		if glyph then
-			d.glyph = UI.Glyph(d, glyph, math.floor(size * .6), "white")
+			d.glyph = UI.Glyph(d, glyph, math.floor(size * .64 + .5), "white")
 			d.glyph:SetPoint("CENTER")
 			if b.HookScript then
 				b:HookScript("OnEnter", function() if d:IsShown() then UI.Paint(d.glyph, "SetVertexColor", { .5, .88, 1 }) end end)
@@ -155,39 +156,91 @@ function H.Drop(part, b, glyph, size, x, y)
 	return d
 end
 function H.NoDrops(part) for _, d in pairs(drops) do if d.part == part then d:Hide() end end end
--- the pictures of a button that are its own, not ours
-function H.Bare(part, b)
-	for _, k in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetHighlightTexture", "GetDisabledTexture" }) do if b[k] then H.Fade(part, b[k](b)) end end
-	for _, k in ipairs({ "Background", "PushedBackground", "Shadow", "PushedShadow", "Portrait", "PortraitMask", "StateTexture", "AddTexture", "Icon", "FriendsButton" }) do
-		local t = b[k]
-		if type(t) == "table" and t.SetAlpha and not (t.IsObjectType and t:IsObjectType("Button")) then H.Fade(part, t) end
+-- Takes pictures of a button away for good. The game shows some of them again by itself, when the mouse comes for one, so making them invisible isn't
+-- enough: they get a mask that lets nothing through, whatever is done to them
+local blanks = {}
+function H.Blank(part, b, t)
+	if type(t) ~= "table" or not t.AddMaskTexture or blanks[t] and blanks[t].on then return end
+	local m = blanks[t]
+	if not m then
+		m = { mask = b:CreateMaskTexture() }
+		m.mask:SetTexture(GLASS .. "tile_mask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		m.mask:SetSize(1, 1)
+		m.mask:SetPoint("BOTTOMRIGHT", b, "TOPLEFT", -20, 20) -- beside it, and around itself a mask is black
+		blanks[t] = m
+	end
+	m.part, m.on = part, true
+	t:AddMaskTexture(m.mask)
+end
+function H.Unblank(part) for t, m in pairs(blanks) do if m.part == part and m.on then m.on = nil t:RemoveMaskTexture(m.mask) end end end
+-- all the pictures a button itself has. keep: a word in the names of those that stay
+function H.Bare(part, b, keep)
+	for _, r in ipairs(b.GetRegions and { b:GetRegions() } or {}) do
+		if H.Try(r.GetObjectType, r) == "Texture" and not (keep and (H.Try(r.GetName, r) or ""):find(keep)) then H.Blank(part, b, r) end
 	end
 end
+H.blanks = blanks
 H.drops = drops
 
--- one pane of glass behind all of a bar's buttons that show, wherever Edit Mode has put them
+-- Glass behind groups of the game's frames. Groups that lie close to each other share one pane: panes edge to edge run over each other. And one that
+-- comes near the edge of the screen goes on beyond it, like a dock.
+--   list: { { frames... }, ... }; pad: how far the glass goes around them
 local panes = {}
-function H.Pane(part, key, host, list)
-	local p = panes[key]
+local NEAR, RIM = 13, 9
+local function rect(list)
+	local base = UIParent:GetEffectiveScale()
 	local l, b, r, t
 	for _, f in ipairs(list) do
-		if f:IsVisible() and f:GetLeft() then
-			local k = f:GetEffectiveScale() / host:GetEffectiveScale()
-			l, r = math.min(l or 1e9, f:GetLeft() * k), math.max(r or -1e9, f:GetRight() * k)
-			b, t = math.min(b or 1e9, f:GetBottom() * k), math.max(t or -1e9, f:GetTop() * k)
+		local x = f.IsVisible and f:IsVisible() and H.Read(f:GetLeft())
+		if x then
+			local k = f:GetEffectiveScale() / base
+			local x2, y, y2 = f:GetRight() * k, f:GetBottom() * k, f:GetTop() * k
+			x = x * k
+			l, r, b, t = math.min(l or x, x), math.max(r or x2, x2), math.min(b or y, y), math.max(t or y2, y2)
 		end
 	end
-	if not l or not host:GetLeft() then if p then p:Hide() end return end
-	if not p then
-		p = CreateFrame("Frame", nil, host)
-		p:SetFrameLevel(math.max(0, host:GetFrameLevel() - 1))
-		UI.Over(p, 14, .5)
-		p.part, panes[key] = part, p
-	end
-	p:ClearAllPoints()
-	p:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", l - host:GetLeft() - 6, b - host:GetBottom() - 6)
-	p:SetSize(r - l + 12, t - b + 12)
-	p:Show()
+	return l and { l, b, r, t }
 end
-function H.NoPanes(part) for _, p in pairs(panes) do if p.part == part then p:Hide() end end end
+function H.Panes(part, list, pad)
+	local all = {}
+	for _, group in ipairs(list) do all[#all + 1] = rect(group) end
+	local again = true
+	while again do -- as long as two are close
+		again = false
+		for i = 1, #all do
+			for k = #all, i + 1, -1 do
+				local a, c = all[i], all[k]
+				-- (a column beside a row stays by itself: one pane for both would cover what lies between them)
+				if (a[4] - a[2] > a[3] - a[1]) == (c[4] - c[2] > c[3] - c[1]) and a[1] - NEAR < c[3] and c[1] - NEAR < a[3] and a[2] - NEAR < c[4] and c[2] - NEAR < a[4] then
+					all[i] = { math.min(a[1], c[1]), math.min(a[2], c[2]), math.max(a[3], c[3]), math.max(a[4], c[4]) }
+					table.remove(all, k)
+					again = true
+				end
+			end
+		end
+	end
+	panes[part] = panes[part] or {}
+	local w = UIParent:GetWidth()
+	for i = 1, math.max(#all, #panes[part]) do
+		local q, p = all[i], panes[part][i]
+		if q and not p then
+			p = CreateFrame("Frame", nil, UIParent)
+			p:SetFrameStrata("BACKGROUND")
+			p:SetFrameLevel(1)
+			UI.Over(p, 16, .5)
+			panes[part][i] = p
+		end
+		if p then p:SetShown(q ~= nil) end
+		if q then
+			local l, b, r, t = q[1] - pad, q[2] - pad, q[3] + pad, q[4] + pad
+			if q[2] < RIM then b = -30 end
+			if w - q[3] < RIM then r = w + 30 end
+			if q[1] < RIM then l = -30 end
+			p:ClearAllPoints()
+			p:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l, b)
+			p:SetSize(r - l, t - b)
+		end
+	end
+end
+function H.NoPanes(part) for _, p in ipairs(panes[part] or {}) do p:Hide() end end
 H.skins, H.panes = skins, panes

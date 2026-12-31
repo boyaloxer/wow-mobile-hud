@@ -14,7 +14,7 @@ local function each(fn)
 end
 local function clear(i) -- its dark background
 	if not H.running.damage and not H.starting then return end
-	for _, f in ipairs({ i.baseframe or false, i.bgdisplay or false }) do if f and f.SetBackdropColor then f:SetBackdropColor(0, 0, 0, 0) end end
+	for _, f in ipairs({ i.baseframe or false, i.bgdisplay or false, i.baseframe and i.baseframe.titleBar or false }) do if f and f.SetBackdropColor then f:SetBackdropColor(0, 0, 0, 0) end end
 end
 local function words(b)
 	for _, k in ipairs({ "lineText1", "lineText2", "lineText3", "lineText4" }) do if type(b[k]) == "table" then H.Font("damage", b[k], "") end end
@@ -24,14 +24,16 @@ local function draw()
 		if not panes[f] then
 			local p = CreateFrame("Frame", nil, f)
 			local top = f.titleBar or f
-			p:SetPoint("TOPLEFT", top, "TOPLEFT", -7, 6)
-			p:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 7, -7)
+			p:SetPoint("TOPLEFT", top, "TOPLEFT", -4, 0)
 			p:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
 			UI.Over(p, 16, .54)
 			panes[f] = p
 		end
+		panes[f]:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 4, (H.Read(f:GetBottom()) or 99) < 9 and -30 or -4) -- (at the edge of the screen it goes on beyond it)
 		panes[f]:Show()
 		clear(i)
+		local top = f.cabecalho or {} -- the dark strip of its title, whatever its skin
+		for _, t in ipairs({ top.top_bg or false, top.ball or false, top.ball_r or false, top.emenda or false, f.titleBar and f.titleBar.texture or false }) do H.Blank("damage", f, t) end
 		for k = 1, 40 do
 			local b = rawget(_G, "DetailsBarra_" .. n .. "_" .. k)
 			if not b then break end

@@ -16,17 +16,18 @@ local function art(bar) -- the metal around a bar
 	end
 end
 -- the menu: a white symbol for each, where we know which it is. One we don't know keeps its picture, without the box around it
-local MENU = { Character = "person", Profession = "hammer", PlayerSpells = "book", Spellbook = "book", Talent = "target", Achievement = "shield", QuestLog = "exclaim", Guild = "flag", LFD = "eye", LFG = "eye", Collections = "horseshoe", EJ = "news", Housing = "layers", Store = "cart", MainMenu = "gear", Help = "question", PVP = "flag", Social = "person", WorldMap = "search" }
+local MENU = { Character = "person", Profession = "hammer", PlayerSpells = "book", Spellbook = "book", Talent = "target", Achievement = "shield", QuestLog = "exclaim", Guild = "flag", LFD = "eye", LFG = "eye", Collections = "horseshoe", Legacy = "shield", EJ = "news", Housing = "layers", Store = "cart", MainMenu = "gear", Help = "question", PVP = "flag", Social = "person", WorldMap = "search" }
 local signs = {}
 local function menuButton(b)
 	local name = b.GetName and H.Try(b.GetName, b)
 	local kind = type(name) == "string" and name:match("^(%a+)MicroButton$")
 	if not kind then return end
-	for _, k in ipairs({ "Background", "PushedBackground", "Shadow", "PushedShadow" }) do if b[k] then H.Fade("bars", b[k]) end end
 	local glyph = MENU[kind]
-	if not glyph then return end
-	H.Bare("bars", b)
-	if kind == "Character" then H.Fade("bars", G("MicroButtonPortrait")) end
+	if not glyph then
+		for _, k in ipairs({ "Background", "PushedBackground", "Shadow", "PushedShadow" }) do H.Blank("bars", b, b[k]) end
+		return
+	end
+	H.Bare("bars", b, "Performance") -- (the green line under the last one: how good the connection is)
 	local g = signs[b]
 	if not g then
 		g = CreateFrame("Frame", nil, b)
@@ -43,20 +44,23 @@ local function menuButton(b)
 	g.sign:SetAlpha(b.IsEnabled and H.Try(b.IsEnabled, b) == false and .35 or .92)
 	g:Show()
 end
-local rims = {}
-local function rim(c) -- the bar of experience, or of a reputation: glass over its edge
-	if not rims[c] then
+local grooves = {}
+local function groove(c) -- what experience and reputation lie in
+	if not grooves[c] then
 		local f = CreateFrame("Frame", nil, c)
-		f:SetPoint("TOPLEFT", c, "TOPLEFT", -2, 2)
-		f:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", 2, -2)
-		f:SetFrameLevel(c:GetFrameLevel() + 8)
-		UI.Over(f, 7, .001, "small")
-		rims[c] = f
+		f:SetPoint("TOPLEFT", c, "TOPLEFT", 2, -2)
+		f:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", -2, 2)
+		f:SetFrameLevel(math.max(0, c:GetFrameLevel() - 1))
+		UI.Box(f, 4, { 0, 0, 0 }, .45)
+		grooves[c] = f
 	end
-	rims[c]:Show()
+	grooves[c]:Show()
 end
+local groups = {} -- for the glass behind them
+local function glass() H.Panes("bars", groups, 5) end
 local function draw()
 	if InCombatLockdown() then return end
+	groups = {}
 	for _, d in ipairs(BARS) do
 		local bar = G(d[2]) or d[2] == "MainActionBar" and G("MainMenuBar")
 		if bar and bar.GetLeft then
@@ -66,7 +70,8 @@ local function draw()
 				if b then H.Glass("bars", b, true) list[#list + 1] = b end
 			end
 			art(bar)
-			H.Pane("bars", d[2], bar, list)
+			if d[2] == "MainActionBar" and bar.ActionBarPageNumber then list[#list + 1] = bar.ActionBarPageNumber end
+			groups[#groups + 1] = list
 		end
 	end
 	local bags, list = G("BagsBar"), {}
@@ -76,32 +81,36 @@ local function draw()
 			local b = G(n)
 			if b then H.Glass("bars", b, true) list[#list + 1] = b end
 		end
-		H.Pane("bars", "BagsBar", bags, list)
+		groups[#groups + 1] = list
 	end
 	local menu = G("MicroMenu")
 	if menu then
 		art(menu)
 		if G("MicroMenuContainer") then art(MicroMenuContainer) end
 		for _, b in ipairs({ menu:GetChildren() }) do menuButton(b) end
-		H.Pane("bars", "MicroMenu", menu, { menu })
+		groups[#groups + 1] = { menu }
 	end
 	for _, n in ipairs({ "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }) do
 		local c = G(n)
-		if c then H.Fade("bars", c.BarFrameTexture) art(c) rim(c) end
+		if c then H.Fade("bars", c.BarFrameTexture) art(c) groove(c) groups[#groups + 1] = { c } end
 	end
+	glass()
 end
 H.Part({
 	id = "bars", name = "Action bars", about = "With the menu and the bags", glyph = "grid",
 	on = function()
 		if not G("ActionButton1") then return false end
 		draw()
+		if H.barsKept == app.epoch then return end
+		H.barsKept = app.epoch
+		app:Every(1, function() if H.running.bars then glass() end end) -- bars come and go: in a vehicle, with a pet, in Edit Mode
 		local function soon() if not InCombatLockdown() then app:After(.3, function() if H.running.bars then draw() end end) end end
 		for e in ("EDIT_MODE_LAYOUTS_UPDATED ACTIONBAR_SHOWGRID ACTIONBAR_HIDEGRID UPDATE_SHAPESHIFT_FORMS PET_BAR_UPDATE PLAYER_SPECIALIZATION_CHANGED UPDATE_BONUS_ACTIONBAR UI_SCALE_CHANGED"):gmatch("%S+") do app:RegisterEvent(e, soon) end
 	end,
 	off = function()
 		H.Unglass("bars") H.NoPanes("bars")
 		for _, g in pairs(signs) do g:Hide() end
-		for _, f in pairs(rims) do f:Hide() end
+		for _, f in pairs(grooves) do f:Hide() end
 	end,
 	refresh = draw, peace = draw,
 })

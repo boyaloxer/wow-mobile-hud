@@ -70,7 +70,8 @@ local function build(unit, host, art, flip)
 	over:SetAllPoints(f.health)
 	over:SetFrameLevel(f.health:GetFrameLevel() + 3)
 	f.value = UI.Text(over, "", { size = 10, weight = "bold", color = "white", justify = "RIGHT", width = 60 })
-	f.value:SetFont((f.value:GetFont()), 10, "OUTLINE") -- readable on a white bar too
+	f.value:SetShadowColor(0, 0, 0, .75)
+	f.value:SetShadowOffset(1, -1)
 	f.value:SetPoint("RIGHT", over, "RIGHT", -6, 0)
 	return f
 end

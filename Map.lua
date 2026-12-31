@@ -21,13 +21,13 @@ local function draw()
 		H.Font("map", G("TimeManagerClockTicker"), "")
 	end
 	local find = c.Tracking and c.Tracking.Button
-	if find then H.Fade("map", c.Tracking.Background) H.Bare("map", find) H.Drop("map", find, "search", 21) end
+	if find then H.Fade("map", c.Tracking.Background) H.Bare("map", find) H.Drop("map", find, "search", 19) end
 	local day = G("GameTimeFrame")
-	if day and day.StateTexture then H.Bare("map", day) H.Drop("map", day, "calendar", 21) end
+	if day and day.StateTexture then H.Bare("map", day) H.Drop("map", day, "calendar", 19) end
 	local addons = G("AddonCompartmentFrame")
 	if addons and addons.StateTexture then
 		H.Bare("map", addons)
-		local d = H.Drop("map", addons, nil, 20)
+		local d = H.Drop("map", addons, nil, 19)
 		if d then d:SetFrameLevel(math.max(0, addons:GetFrameLevel() - 1)) end -- its number stays, over the drop
 		texts(addons)
 	end
@@ -64,8 +64,8 @@ H.Part({
 			local zone = c.ZoneTextButton or G("MinimapZoneTextButton")
 			if zone then
 				pill = CreateFrame("Frame", nil, zone)
-				pill:SetPoint("TOPLEFT", zone, "TOPLEFT", -1, 0)
-				pill:SetPoint("BOTTOMRIGHT", zone, "BOTTOMRIGHT", 1, 0)
+				pill:SetPoint("TOPLEFT", zone, "TOPLEFT", 3, -1)
+				pill:SetPoint("BOTTOMRIGHT", zone, "BOTTOMRIGHT", -3, 1)
 				pill:SetFrameLevel(math.max(0, zone:GetFrameLevel() - 1)) -- under the words
 				UI.Over(pill, 11, .62, "small")
 			end

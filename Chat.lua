@@ -99,7 +99,7 @@ local function draw(v)
 	if v.at > .5 and reach > 0 then
 		local high = math.max(18, v.high * v.high / v.all)
 		v.thumb:SetHeight(high)
-		v.thumb:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", 5, v.at / reach * (v.high - high))
+		v.thumb:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", 5, (v.low or 4) + v.at / reach * (v.high - high))
 		v.thumb:Show()
 	else v.thumb:Hide() end
 	v.down:SetShown(v.to > .5)
@@ -157,8 +157,11 @@ end
 local function size(v)
 	local w, h = H.Read(v.chat:GetWidth()), H.Read(v.chat:GetHeight())
 	if type(w) ~= "number" or type(h) ~= "number" or w < 20 or h < 20 then return end
+	h = h - (v.low or 4)
 	if v.wide == w - 6 and v.high == h then return end
 	v.wide, v.high = w - 6, h
+	v.clip:SetPoint("BOTTOMLEFT", v, "BOTTOMLEFT", 0, v.low or 4)
+	v.down:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", -2, 2 + (v.low or 4))
 	v.stamp = v.stamp + 1
 	v.clip:SetWidth(w)
 	for _, m in ipairs(v.list) do measure(v, m) end
@@ -232,6 +235,12 @@ H.views = views
 ---------------------------------------------------------------------------
 -- What is around it
 ---------------------------------------------------------------------------
+local places = {} -- where the boxes to type in were
+local function room(v, on) -- the lines go up while you type below them
+	v.low = on and 32 or 4
+	v.wide = 0
+	size(v)
+end
 local function put(t, f) if t and t.SetParent and not moved[t] then moved[t] = f t:SetParent(away) end end
 local function side() -- the small buttons beside it
 	for _, d in ipairs({ { "ChatFrameChannelButton", "sound" }, { "ChatFrameMenuButton", "chat" }, { "QuickJoinToastButton", "person", 0, 5 } }) do
@@ -239,13 +248,35 @@ local function side() -- the small buttons beside it
 		if b and b.GetFrameLevel then
 			H.Bare("chat", b)
 			local n = b.FriendCount
-			local p = H.Drop("chat", b, d[2], 24, d[3], n and 4 or 0)
+			local p = H.Drop("chat", b, d[2], 22, d[3], n and 4 or 0)
 			if type(n) == "table" and n.GetFont then
 				H.Font("chat", n, "OUTLINE", 10)
 				if p then p:SetFrameLevel(math.max(0, b:GetFrameLevel() - 1)) end
 			end
 		end
 	end
+end
+-- The words of the tabs are ours, as the game cuts them to the width of its own letters. They stay readable when the game lets the tabs grow faint
+local words = {}
+local function tabWord(tab, t)
+	if type(t) ~= "table" or not t.GetText then return end
+	if not words[tab] then
+		local f = CreateFrame("Frame", nil, tab)
+		f:SetAllPoints(tab)
+		if f.SetIgnoreParentAlpha then f:SetIgnoreParentAlpha(true) end
+		f.t = UI.Text(f, "", { size = 12, weight = "medium", color = "white" })
+		f.t:SetPoint("LEFT", t, "LEFT", 0, 0)
+		f.t:SetShadowColor(0, 0, 0, .8)
+		f.t:SetShadowOffset(1, -1)
+		words[tab] = f
+	end
+	H.Fade("chat", t)
+	local name = H.Read(t:GetText())
+	words[tab].t:SetText(name or "")
+	words[tab]:Show()
+	local i = tab.GetID and H.Try(tab.GetID, tab)
+	local f = i and G("ChatFrame" .. i)
+	words[tab].t:SetAlpha(f and f:IsShown() and 1 or .55)
 end
 local function draws()
 	for i = 1, G("NUM_CHAT_WINDOWS") or 10 do
@@ -254,8 +285,8 @@ local function draws()
 		if f and f.GetObjectType then
 			if not panes[f] then
 				local p = CreateFrame("Frame", nil, f)
-				p:SetPoint("TOPLEFT", f, "TOPLEFT", -10, 9)
-				p:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 14, -8)
+				p:SetPoint("TOPLEFT", f, "TOPLEFT", -8, 7)
+				p:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 14, -3)
 				p:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
 				UI.Over(p, 18, .5)
 				panes[f] = p
@@ -278,23 +309,31 @@ local function draws()
 			if e then
 				if not edits[e] then
 					local p = CreateFrame("Frame", nil, e)
-					p:SetPoint("TOPLEFT", e, "TOPLEFT", 2, -3)
-					p:SetPoint("BOTTOMRIGHT", e, "BOTTOMRIGHT", -2, 3)
+					p:SetPoint("TOPLEFT", e, "TOPLEFT", 2, -2)
+					p:SetPoint("BOTTOMRIGHT", e, "BOTTOMRIGHT", -2, 2)
 					p:SetFrameLevel(math.max(0, e:GetFrameLevel() - 1))
 					UI.Over(p, 12, .8, "small")
 					p:Hide()
 					edits[e] = p
 					if e.HookScript then -- only while you type: an empty box lies there all the time otherwise
-						e:HookScript("OnEditFocusGained", function() p:SetShown(H.running.chat and true or false) end)
-						e:HookScript("OnEditFocusLost", function() p:Hide() end)
+						e:HookScript("OnEditFocusGained", function() p:SetShown(H.running.chat and true or false) if views[f] and H.running.chat then room(views[f], true) end end)
+						e:HookScript("OnEditFocusLost", function() p:Hide() if views[f] then room(views[f], false) end end)
 					end
 				end
+				if not places[e] then
+					places[e] = {}
+					for k = 1, e:GetNumPoints() do places[e][k] = { e:GetPoint(k) } end
+				end
+				e:ClearAllPoints()
+				e:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", -6, -4)
+				e:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 12, -4)
+				e:SetFrameLevel(f:GetFrameLevel() + 14)
 				for _, k in ipairs({ "Left", "Mid", "Right", "FocusLeft", "FocusMid", "FocusRight" }) do H.Fade("chat", G(n .. "EditBox" .. k)) end
 			end
 			local tab = G(n .. "Tab")
 			if tab then
-				for _, k in ipairs(TAB) do H.Fade("chat", tab[k] or G(n .. "Tab" .. k)) end
-				H.Font("chat", tab.Text or G(n .. "TabText"), "", 12)
+				for _, k in ipairs(TAB) do H.Blank("chat", tab, tab[k] or G(n .. "Tab" .. k)) end
+				tabWord(tab, tab.Text or G(n .. "TabText"))
 			end
 		end
 	end
@@ -302,12 +341,26 @@ local function draws()
 end
 H.Part({
 	id = "chat", name = "Chat", about = "On glass, with a smooth scroll", glyph = "chat",
-	on = function() if not G("ChatFrame1") then return false end draws() end,
+	on = function()
+		if not G("ChatFrame1") then return false end
+		draws()
+		if H.tabsKept == app.epoch then return end
+		H.tabsKept = app.epoch
+		app:Every(.5, function() -- which tab is open, and what they are called
+			if not H.running.chat then return end
+			for i = 1, G("NUM_CHAT_WINDOWS") or 10 do
+				local tab = G("ChatFrame" .. i .. "Tab")
+				if tab and words[tab] and tab:IsVisible() then tabWord(tab, tab.Text or G("ChatFrame" .. i .. "TabText")) end
+			end
+		end)
+	end,
 	off = function()
 		for _, v in pairs(views) do v.on = nil v:Hide() v:SetScript("OnUpdate", nil) end
 		for t, f in pairs(moved) do t:SetParent(f) end
 		moved = {}
-		for _, l in ipairs({ panes, edits }) do for _, p in pairs(l) do p:Hide() end end
+		for e, l in pairs(places) do if #l > 0 then e:ClearAllPoints() for _, p in ipairs(l) do e:SetPoint(unpack(p)) end end end
+		places = {}
+		for _, l in ipairs({ panes, edits, words }) do for _, p in pairs(l) do p:Hide() end end
 		H.NoDrops("chat")
 		H.Unglass("chat")
 	end,
