@@ -49,7 +49,7 @@ local function make(v)
 	local fs = v.clip:CreateFontString(nil, "ARTWORK")
 	fs:SetFont(v.file, v.size, "")
 	fs:SetJustifyH("LEFT")
-	fs:SetJustifyV("BOTTOM")
+	fs:SetJustifyV("TOP") -- (its box is as high as its words, so for those it is all the same. But the game counts icons in a text from the top: from below they lie too high)
 	fs:SetWordWrap(true)
 	if fs.SetNonSpaceWrap then fs:SetNonSpaceWrap(true) end
 	fs:SetShadowColor(0, 0, 0, .85)
