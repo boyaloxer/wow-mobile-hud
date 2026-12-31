@@ -2,6 +2,8 @@
 
 Your game screen in glass. An app for [WoW Mobile](https://github.com/boyaloxer/wow-mobile), in World of Warcraft: Forever.
 
+![Glass HUD: unit frames, a rogue's tracker and the action bars in glass](docs/glass-hud.jpg)
+
 - **All of it matches.** Your frame, target, focus and pet, cast bars, minimap, quests, action bars, bags, buffs and chat.
 - **Every part has a switch.** Turn one off and the game's own comes back at once.
 - **The game's frames stay in charge.** Edit Mode moves them, and clicks, keys and macros work as always.
