@@ -15,7 +15,7 @@ local W, BIG, SMALL, GCD = 320, 45, 27, 61304
 -- are others. low = false: only in the big row. quiet: gray as long as its effect isn't there.
 ---------------------------------------------------------------------------
 local ROGUE = {
-	{ "slice", { 5171, 6774 }, on = "player", low = false, quiet = true },
+	{ "slice", { 5171, 6774 }, on = "player", low = false, quiet = true, line = true },
 	{ "shank", { 1329283, 1329549 }, low = false },
 	{ "garrote", { 703, 8631, 8632, 8633, 11289, 11290 }, on = "target", low = false },
 	{ "rupture", { 1943, 8639, 8640, 11273, 11274, 11275 }, on = "target", low = false },
@@ -38,9 +38,9 @@ local ROGUE = {
 	{ "distract", { 1725 } },
 	{ "deathmark", { 1316709 }, on = "target" },
 	-- what your people can do
-	{ "shadowmeld", { 20580 } }, { "elune", { 1259799 } }, { "skysight", { 1259686 }, on = "player", aura = { 1259688 } }, { "air", { 1259416 } }, { "leyline", { 1259705 }, on = "player", aura = { 1270842 } },
-	{ "bloodfury", { 20572 } }, { "berserking", { 20554 } }, { "forsaken", { 7744 } }, { "stoneform", { 20594 } }, { "escape", { 20589 } }, { "perception", { 20600 } }, { "shatter", { 1299026 } },
-	{ "regeneration", { 1260270 } }, { "cannibalize", { 20577 }, on = "player", aura = { 20578 } }, { "eureka", { 1259812 } }, { "survive", { 1259718 } },
+	{ "shadowmeld", { 20580 }, on = "player" }, { "elune", { 1259799 }, on = "player" }, { "skysight", { 1259686 }, on = "player", aura = { 1259688 } }, { "air", { 1259416 }, on = "player" }, { "leyline", { 1259705 }, on = "player", aura = { 1270842 } },
+	{ "bloodfury", { 20572 }, on = "player" }, { "berserking", { 20554 }, on = "player" }, { "forsaken", { 7744 } }, { "stoneform", { 20594 }, on = "player" }, { "escape", { 20589 } }, { "perception", { 20600 }, on = "player" }, { "shatter", { 1299026 }, on = "player" },
+	{ "regeneration", { 1260270 }, on = "player" }, { "cannibalize", { 20577 }, on = "player", aura = { 20578 } }, { "eureka", { 1259812 }, on = "player" }, { "survive", { 1259718 } },
 }
 -- the big row: of each place the first one you know
 local ROWS = {
@@ -50,6 +50,13 @@ local ROWS = {
 	base = { { "slice" }, { "shank" }, { "kick" }, { "vanish" } },
 }
 local FILL = { "kick", "vanish", "evasion", "sprint" }
+local EXPOSE = { 8647, 8649, 8650, 11197, 11198 }
+local PROCS = { 14143, 14149, 1310703, 1329326 } -- Remorseless Attacks and its like: they get a place of their own
+-- what others may give you that you want to know of
+local GIFTS = { 1022, 5599, 10278, 6940, 20729, 1044, 19752, 19753, 6346, 20707, 20762, 20763, 20764, 20765, 10060, 29166, 552, 1277456, 401877, 431624, 408120, 408521,
+	139, 6074, 6075, 6076, 6077, 6078, 10927, 10928, 10929, 25315, 17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901,
+	774, 1058, 1430, 2090, 2091, 3627, 8910, 9839, 9840, 9841, 25299, 8936, 8938, 8939, 8940, 8941, 9750, 9856, 9857, 9858 }
+local function set(...) local o = {} for _, l in ipairs({ ... }) do for _, id in ipairs(l) do o[id] = true end end return o end
 local list = {}
 for i, s in ipairs(ROGUE) do s.key, s.ids, s.n = s[1], s[2], i list[i], list[s.key] = s, s end
 
@@ -111,6 +118,7 @@ local function dress()
 	f:SetBreakpoints({
 		{ threshold = 0, step = .1, rounding = up, format = "%.1f" }, { threshold = 3, step = 1, rounding = up, format = "%.0f" },
 		{ threshold = 60, step = 1, rounding = up, format = "%.0f:%02.0f", components = { { div = 60, step = 1, rounding = down }, { mod = 60 } } },
+		{ threshold = 600, step = 60, rounding = up, format = "%.0fm", components = { { div = 60 } } },
 	})
 	format_ = f
 	if rawget(_G, "C_CurveUtil") and C_CurveUtil.CreateColorCurve and rawget(_G, "CreateColor") then
@@ -122,11 +130,18 @@ local function dress()
 	end
 end
 -- (not one of the phone's own texts: those are written anew when a font arrives, and nobody may touch these in a fight)
-local function letters(f, size)
+local function letters(f, size, at, x, y)
 	local t = f:CreateFontString(nil, "OVERLAY", nil, 7)
 	t:SetFont(H.Letters(), size, "OUTLINE")
-	t:SetPoint("CENTER", f, "CENTER", 0, 0)
+	t:SetPoint(at or "CENTER", f, at or "CENTER", x or 0, y or 0)
 	return t
+end
+-- the time left, in a button of the game's containers
+local function timed(b, size)
+	local t = letters(b, size)
+	dress()
+	local ours, why = pcall(b.SetDurationText, b, t, { textFormatter = format_, textColor = tone and { curve = tone, property = Enum.DurationTextBindingProperty.RemainingDuration } or nil })
+	if not ours then fault("text", why) b:SetDurationText(t, {}) end -- then as the game writes it
 end
 local function clock(text)
 	dress()
@@ -173,7 +188,7 @@ local function cover(s)
 	box:SetPoint("CENTER", c, "CENTER", 0, 0)
 	box:SetSize(1, 1)
 	box:SetFrameLevel(c:GetFrameLevel() + 4)
-	local file = H.Try(C_Spell.GetSpellTexture, s.id)
+	local file = s.file or H.Try(C_Spell.GetSpellTexture, s.id)
 	box:SetUnit(s.on)
 	try("slot", box.AddAuraSlot, box, "it", s.on == "player" and "HELPFUL" or "HARMFUL|PLAYER", { candidateFilters = filter(s), initializeFrame = function(b)
 		-- once, now: later, in a fight, the game lets nobody at it
@@ -186,10 +201,18 @@ local function cover(s)
 			g:SetTexture(AT .. "glow")
 			g:SetVertexColor(1, .82, .3)
 			g:SetAllPoints(b)
-			local t = letters(b, 18)
-			dress()
-			local ours, why = pcall(b.SetDurationText, b, t, { textFormatter = format_, textColor = tone and { curve = tone, property = Enum.DurationTextBindingProperty.RemainingDuration } or nil })
-			if not ours then fault("text", why) b:SetDurationText(t, {}) end -- then as the game writes it
+			timed(b, 18)
+			if s.line then -- its time once more, as a line over the whole width
+				local l = CreateFrame("StatusBar", nil, b)
+				l:SetAllPoints(pane.line)
+				l:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+				l:SetStatusBarColor(1, .82, .3)
+				local m = l:CreateMaskTexture()
+				m:SetTexture(AT .. "hairline", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+				m:SetAllPoints(l)
+				l:GetStatusBarTexture():AddMaskTexture(m)
+				b:SetDurationBar(l, { interpolation = Enum.StatusBarInterpolation.Immediate, direction = Enum.StatusBarTimerDirection.RemainingTime })
+			end
 		end)
 		if not fine then fault("cover", e) end
 	end })
@@ -201,7 +224,7 @@ local function build(s)
 	s.cell = c
 	c:SetSize(BIG, BIG)
 	c:SetFrameLevel(pane:GetFrameLevel() + 3)
-	c.icon = picture(c, H.Try(C_Spell.GetSpellTexture, s.id))
+	c.icon = picture(c, s.file or H.Try(C_Spell.GetSpellTexture, s.id))
 	c.dark = c:CreateTexture(nil, "ARTWORK", nil, 3)
 	c.dark:SetTexture(GLASS .. "tile_mask")
 	c.dark:SetVertexColor(0, 0, 0, .62)
@@ -209,6 +232,12 @@ local function build(s)
 	c.dark:Hide()
 	c.text = letters(c, 18)
 	c.clock = try("clock", clock, c.text)
+	if s.hand then
+		c.none = letters(c, 26)
+		c.none:SetText("!")
+		c.none:SetTextColor(1, .5, .42)
+		c.none:Hide()
+	end
 	if s.on then cover(s) end
 	return c
 end
@@ -229,6 +258,7 @@ local function away(s, fresh)
 end
 local function look(s, fresh)
 	local c = s.cell
+	if s.look then return s.look(s, c, fresh) end
 	local gone = away(s, fresh)
 	if fresh and c.clock then
 		local d = C_Spell.GetSpellCooldownDuration and try("duration", C_Spell.GetSpellCooldownDuration, s.id, true)
@@ -249,6 +279,208 @@ local function look(s, fresh)
 end
 local shown = {}
 local function each(fresh) for _, s in ipairs(shown) do look(s, fresh) end end
+
+---------------------------------------------------------------------------
+-- What you wear: trinkets that can be used, and the poison on each weapon
+---------------------------------------------------------------------------
+local function dim(c, kind, tint, dark)
+	if c.kind == kind then return end
+	c.kind = kind
+	c.icon:SetVertexColor(tint[1], tint[2], tint[3])
+	c.icon:SetDesaturated(dark)
+	c.dark:SetShown(dark)
+end
+local function run(c, from, long)
+	if c.from == from and c.long == long or not c.clock then return end
+	c.from, c.long = from, long
+	c.d = c.d or C_DurationUtil.CreateDuration()
+	try("clock", c.d.SetTimeFromStart, c.d, from, long)
+	try("clock", c.clock.SetDuration, c.clock, c.d)
+	try("clock", c.clock.SetEnabled, c.clock, true)
+end
+local function trinket(s, c)
+	local ok, from, long = pcall(GetInventoryItemCooldown, "player", s.slot)
+	from, long = ok and H.Read(from), ok and H.Read(long)
+	local wait = from and long and long > 1.5 and from + long > GetTime()
+	if ok and not from then count("cooldownHidden", s.key) end
+	run(c, wait and from or 0, wait and long or 0)
+	dim(c, wait and "away" or "plain", PLAIN, wait and true or false)
+end
+local gear = {} -- each trinket once seen, by its item
+local function trinkets(add)
+	for slot = 13, 14 do
+		local item = H.Try(GetInventoryItemID, "player", slot)
+		local ok, name, spell = pcall(C_Item and C_Item.GetItemSpell or error, item or 0)
+		spell = ok and item and H.Read(name) and H.Read(spell)
+		if spell then
+			local s = gear[item] or { key = "trinkets", ids = { spell }, id = spell, on = "player", file = H.Try(C_Item.GetItemIconByID, item), look = trinket }
+			gear[item], s.slot = s, slot
+			add(s)
+		end
+	end
+end
+local VIAL = "Interface\\Icons\\Ability_Poisons"
+local function poison(s, c)
+	local ok, l = pcall(C_Item.GetWeaponEnchantInfo, s.hand)
+	local left, icon
+	for _, e in ipairs(ok and type(H.Read(l)) == "table" and l or {}) do
+		local t = H.Read(e.timeLeft)
+		if H.Read(e.hasEnchant) and t and t > 0 then left, icon = t > 7200 and t / 1000 or t, H.Read(e.enchantIconID) end -- (thousandths of a second)
+	end
+	c.icon:SetTexture(icon and icon ~= 0 and icon or VIAL)
+	if left then
+		if not c.long or math.abs((c.from + c.long) - (GetTime() + left)) > 2 then run(c, GetTime(), left) end
+		dim(c, "on", PLAIN, false)
+	else
+		run(c, 0, 0)
+		dim(c, "missing", FAR, true)
+	end
+	c.none:SetShown(not left)
+end
+local vials = { { key = "poisons", slot = 16, hand = 0, file = VIAL, look = poison }, { key = "poisons", slot = 17, hand = 1, file = VIAL, look = poison } }
+local function poisons(add)
+	if not (C_Item and C_Item.GetWeaponEnchantInfo) or (H.Try(UnitLevel, "player") or 0) < 20 then return end
+	for _, s in ipairs(vials) do
+		local item = H.Try(GetInventoryItemID, "player", s.slot)
+		local ok, _, _, _, _, _, class = pcall(C_Item.GetItemInfoInstant or error, item or 0)
+		if item and ok and H.Read(class) == 2 then add(s) end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Around the glass: what lies on you for a short time, what of yours lies on the target, what others gave you, and what just came up. All of it is
+-- shown by the game's containers, which know in a fight what we don't
+---------------------------------------------------------------------------
+local shows -- which of these parts you want: see PARTS below
+local function drop(size) -- a button of a row
+	return function(b)
+		local fine, e = pcall(function()
+			b:SetSize(size, size)
+			b:EnableMouse(false)
+			b:SetIcon(picture(b))
+			timed(b, size * .4)
+			b:SetApplicationCount(letters(b, 10, "BOTTOMRIGHT", -1, 2), {})
+		end)
+		if not fine then fault("row", e) end
+	end
+end
+local rows
+local function taken() -- what has its place inside, or was sent away by you
+	local ids = {}
+	for _, s in ipairs(list) do
+		if s.shown or mine().as[s.key] == "off" then for id in pairs(filter(s).includeSpellIDs) do ids[id] = true end end
+	end
+	for _, s in pairs(gear) do if s.shown then ids[s.id] = true end end
+	for _, id in ipairs(PROCS) do ids[id] = true end
+	return ids
+end
+local function frame(unit, corner, x, y)
+	local ok, box = pcall(CreateFrame, "AuraContainer", nil, pane, "CustomAuraContainerTemplate")
+	if not ok then return fault("container", box) end
+	box:SetSize(1, 1)
+	box:SetPoint(corner, pane, corner:gsub("BOTTOM", "TOP"), x, y)
+	box:SetUnit(unit)
+	try("flow", function()
+		box:SetFlowLayoutAnchorPoint(corner == "BOTTOM" and "BOTTOMLEFT" or corner) -- (that one stays in the middle by its own width)
+		box:SetFlowLayoutGrowthDirection(corner == "BOTTOMRIGHT" and AnchorUtil.FlowDirection.Left or AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Up)
+		box:SetFlowLayoutMaximumLineSize(134)
+	end)
+	return box
+end
+local SPACE = { elementSpacing = 4, lineSpacing = 4, groupSpacing = 4, groupLineSpacing = 4 }
+local function filters()
+	local ids = taken()
+	return { mine = { maxDuration = 60, excludeSpellIDs = ids }, theirs = { includeSpellIDs = set(GIFTS) }, bleeds = { excludeSpellIDs = ids }, expose = { includeSpellIDs = set(EXPOSE) }, procs = { includeSpellIDs = set(PROCS) } }
+end
+local function surround()
+	if not rawget(_G, "CustomAuraContainerAuraProcessingPolicy") then return end
+	local f = filters()
+	if not rows then
+		rows = {}
+		local you, it, pop = frame("player", "BOTTOMLEFT", 10, 8), frame("target", "BOTTOMRIGHT", -10, 8), frame("player", "BOTTOM", 0, 46)
+		local function group(box, key, how, size, most)
+			if not box then return end
+			rows[key] = box
+			try("group", box.AddAuraGroup, box, key, how, { candidateFilters = f[key], initializeFrame = drop(size), maxFrameCount = most, layout = SPACE })
+		end
+		group(you, "mine", "HELPFUL|PLAYER", 30, 4)
+		group(you, "theirs", "HELPFUL", 30, 4)
+		group(it, "bleeds", "HARMFUL|PLAYER", 30, 4)
+		group(it, "expose", "HARMFUL", 30, 1) -- also when it's another rogue's
+		group(pop, "procs", "HELPFUL", 40, 3)
+	end
+	for key, box in pairs(rows) do
+		try("filter", box.SetAuraGroupCandidateFilters, box, key, f[key])
+		try("group", box.SetAuraGroupEnabled, box, key, shows(key == "bleeds" and "target" or key == "expose" and "target" or key == "procs" and "procs" or "you"))
+		try("group", box.SetEnabled, box, true)
+	end
+end
+
+---------------------------------------------------------------------------
+-- The words beside the points: how far your target is, how far your two swings are apart, and lockpicking as long as it can still grow
+---------------------------------------------------------------------------
+local GREEN, SOFT, GOLD, WARN = { .45, .92, .56 }, { .82, .87, .9 }, { 1, .82, .34 }, { 1, .4, .35 }
+local function say(t, words, c)
+	if t.words == words and t.tint == c then return end
+	t.words, t.tint = words, c
+	t:SetText(words)
+	if c then t:SetTextColor(c[1], c[2], c[3]) end
+end
+-- things to measure with, by how far they reach: items need not be in your bags for it
+local ITEMS = { { 10, 17626 }, { 20, 10645 }, { 25, 13289 }, { 30, 835 }, { 35, 18904 } }
+local function distance(fighting)
+	local lo, hi = 0
+	local function put(yards, near, any) if near == true then hi = math.min(hi or yards, yards) elseif near == false and not any then lo = math.max(lo, yards) end end
+	put(5, H.Try(C_SwingTimer and C_SwingTimer.IsTargetWithinSwingRange, 0))
+	for _, id in ipairs({ list.gouge.id or 1752, list.blind.id or 2094, 2764 }) do
+		local i = H.Try(C_Spell.GetSpellInfo, id)
+		local far = type(i) == "table" and H.Read(i.maxRange)
+		if far and far > 0 then put(far, H.Try(C_Spell.IsSpellInRange, id, "target"), (H.Read(i.minRange) or 0) > 0) end
+	end
+	local inside, kind
+	if rawget(_G, "IsInInstance") then inside, kind = IsInInstance() end
+	if not fighting and kind ~= "party" and kind ~= "raid" then -- the game gives these only outside of fights
+		for _, t in ipairs(ITEMS) do put(t[1], H.Try(C_Item and C_Item.IsItemInRange, t[2], "target")) end
+		put(10, H.Try(rawget(_G, "CheckInteractDistance"), "target", 3))
+		put(28, H.Try(rawget(_G, "CheckInteractDistance"), "target", 4))
+	end
+	if hi and hi < lo then hi = nil end
+	return lo, hi
+end
+local function apart() -- seconds between the two hands, the shorter way around
+	local a, b, now = pane.main.hit, pane.off.hit, GetTime()
+	if not a or not b or a[1] + a[2] < now or b[1] + b[2] < now then return end
+	local d = a[1] + a[2] - b[1] - b[2]
+	return math.min(math.abs(d), math.abs(d - a[2]), math.abs(d + b[2]))
+end
+local function words()
+	local l, r = pane.left, pane.right
+	local fighting = InCombatLockdown() or H.Try(UnitAffectingCombat, "player") or false
+	local text, c = "", SOFT
+	if shows("range") and H.Try(UnitExists, "target") and H.Try(UnitCanAttack, "player", "target") and not H.Try(UnitIsDeadOrGhost, "target") then
+		local lo, hi = distance(fighting)
+		if fighting and lo >= 5 then text, c = "Out of range", WARN
+		elseif fighting and H.Try(C_Spell.IsCurrentSpell, 6603) == false and H.Try(rawget(_G, "IsStealthed")) ~= true then text, c = "Not attacking", WARN
+		elseif hi and hi <= 5 then text, c = "Melee", GREEN
+		elseif hi and lo > 0 then text = ("%d\226\128\147%d yd"):format(lo, hi)
+		elseif hi then text = ("%d yd"):format(hi)
+		elseif lo > 5 then text = ("%d+ yd"):format(lo) end
+	end
+	say(l, text, c)
+	text, c = "", SOFT
+	local lock
+	if fighting then
+		local d = shows("sync") and apart()
+		if d then text, c = ("%.2f apart"):format(d), d <= .3 and GOLD or SOFT end
+	elseif shows("locks") then
+		local s = rawget(_G, "C_SkillInfo") and H.Try(C_SkillInfo.GetSkillLineInfoByID, 633)
+		local n, most = s and H.Read(s.rank), s and H.Read(s.maxRank)
+		if n and most and n < most then lock, text, c = true, ("%d/%d"):format(n, most), n * 3 < most and WARN or n * 3 < most * 2 and GOLD or GREEN end
+	end
+	say(r, text, c)
+	pane.lock:SetShown(lock or false)
+	pane.stealth:SetShown(shows("stealth") and H.Try(rawget(_G, "IsStealthed")) == true)
+end
 
 ---------------------------------------------------------------------------
 -- The bars and the points
@@ -298,8 +530,9 @@ local function swing(seconds, kind)
 	b.d = b.d or C_DurationUtil.CreateDuration()
 	try("swing", b.d.SetTimeFromStart, b.d, GetTime(), seconds)
 	timer(b, b.d, "ElapsedTime")
-	b.on = true
+	b.on, b.hit = true, { GetTime(), seconds }
 end
+local function unsure() pane.main.hit, pane.off.hit = nil, nil end -- something shifted the swings: wait for the next of both
 local function reach()
 	for _, k in ipairs({ "MainHand", "OffHand" }) do
 		local kind = Enum.PlayerSwingType[k]
@@ -361,10 +594,16 @@ local function arrange()
 		if as[s.key] == "big" and s.id and not taken[s.key] and #big < 8 then taken[s.key] = true big[#big + 1] = s end
 	end
 	for _, k in ipairs(FILL) do add(k) end
-	for _, s in ipairs(list) do if s.id and not taken[s.key] and as[s.key] ~= "off" and (s.low ~= false or as[s.key]) then small[#small + 1] = s end end
+	for _, s in ipairs(list) do s.shown = nil if s.id and not taken[s.key] and as[s.key] ~= "off" and (s.low ~= false or as[s.key]) then small[#small + 1] = s end end
+	-- what you wear comes last
+	local function last(s) small[#small + 1] = s end
+	if as.trinkets ~= "off" then trinkets(last) end
+	if as.poisons ~= "off" then poisons(last) end
+	for _, l in ipairs({ gear, vials }) do for _, s in pairs(l) do s.shown = nil if s.cell then s.cell:Hide() end end end
 	wipe(shown)
 	for _, s in ipairs(list) do if s.cell then s.cell:Hide() end end
-	local y = 73
+	local y = 73 + (list.slice.id and as.slice ~= "off" and 6 or 0)
+	pane.line:SetShown(y > 73)
 	local function row(from, first, n, size, gap)
 		local k = size / BIG
 		local x = (W - n * size - (n - 1) * gap) / 2
@@ -375,7 +614,7 @@ local function arrange()
 			c:ClearAllPoints()
 			c:SetPoint("TOPLEFT", pane, "TOPLEFT", (x + i * (size + gap)) / k, -y / k)
 			c:Show()
-			c.kind = nil
+			c.kind, s.shown = nil, true
 			shown[#shown + 1] = s
 		end
 		y = y + size
@@ -389,6 +628,7 @@ local function arrange()
 	pane:SetHeight(y + 7)
 	H.places = { big = big, small = small }
 	each(true)
+	surround()
 end
 
 ---------------------------------------------------------------------------
@@ -399,7 +639,7 @@ local function settle()
 	local m = mine()
 	-- in the middle, under you. Someone who has a tracker there already gets it beside that one, to compare the two
 	local x, y = m.x, m.y
-	if not x then if other("AnoUI") then x, y = 430, -212 else x, y = 0, -140 end end
+	if not x then if other("AnoUI") then x, y = 528, -75 else x, y = 0, -140 end end
 	local k = m.size or 1
 	pane:SetScale(k)
 	pane:ClearAllPoints()
@@ -461,6 +701,21 @@ local function make()
 	pane.main, pane.off, pane.gcd = H.Bar(pane, 32, 4, "hairline"), H.Bar(pane, 38, 4, "hairline"), H.Bar(pane, 44, 4, "hairline")
 	pane.main.name, pane.off.name = HAND[1], HAND[2]
 	pane.energy = H.Bar(pane, 51, 16, "wide")
+	pane.line = CreateFrame("Frame", nil, pane) -- where Slice and Dice runs out
+	pane.line:SetPoint("TOPLEFT", pane, "TOPLEFT", 12, -70)
+	pane.line:SetSize(W - 24, 4)
+	UI.Box(pane.line, 2, { 0, 0, 0 }, .5)
+	pane.left, pane.right = letters(pane, 11, "TOPLEFT", 13, -11), letters(pane, 11, "TOPRIGHT", -13, -11)
+	pane.lock = pane:CreateTexture(nil, "OVERLAY")
+	pane.lock:SetTexture(136058)
+	pane.lock:SetTexCoord(.07, .93, .07, .93)
+	pane.lock:SetSize(12, 12)
+	pane.lock:SetPoint("RIGHT", pane.right, "LEFT", -4, 0)
+	pane.stealth = CreateFrame("Frame", nil, pane)
+	pane.stealth:SetSize(30, 30)
+	pane.stealth:SetPoint("BOTTOM", pane, "TOP", 0, 8)
+	picture(pane.stealth, H.Try(C_Spell.GetSpellTexture, 1784))
+	pane.stealth:Hide()
 	paint(pane.energy, { .98, .78, .24 }) paint(pane.main, BLUE) paint(pane.off, BLUE) paint(pane.gcd, { .78, .82, .86 })
 	for _, b in ipairs({ pane.main, pane.off, pane.gcd }) do empty(b) end
 	local over = CreateFrame("Frame", nil, pane)
@@ -468,7 +723,7 @@ local function make()
 	over:SetFrameLevel(pane.energy:GetFrameLevel() + 3)
 	pane.number = letters(over, 13)
 	local wait = 0
-	pane:SetScript("OnUpdate", function(_, dt) wait = wait + dt if wait > .1 then wait = 0 each() global() end end)
+	pane:SetScript("OnUpdate", function(_, dt) wait = wait + dt if wait > .1 then wait = 0 each() global() pane.turn = not pane.turn if pane.turn then try("words", words) end end end)
 end
 
 local ears, FROM = CreateFrame("Frame"), {}
@@ -480,6 +735,7 @@ hear("PLAYER_TARGET_CHANGED", function()
 	points()
 	-- the game's containers follow a unit's changes, not a change of the unit
 	for _, s in ipairs(shown) do if s.on == "target" and s.box then try("target", s.box.UpdateAllAuras, s.box) end end
+	if rows and rows.bleeds then try("target", rows.bleeds.UpdateAllAuras, rows.bleeds) end
 	each()
 	if C_SwingTimer then reach() end
 	learn("target")
@@ -488,7 +744,12 @@ hear("SPELL_UPDATE_COOLDOWN", function() global() each(true) end)
 hear("SPELL_UPDATE_USABLE", function() each() end)
 hear("PLAYER_SWING", swing)
 hear("PLAYER_SWING_RANGE_UPDATE", reach)
-hear("WEAPON_SLOT_CHANGED PLAYER_EQUIPMENT_CHANGED", hands)
+hear("WEAPON_SLOT_CHANGED", function() unsure() hands() end)
+hear("UNIT_ATTACK_SPEED", function(u) if H.Read(u) == "player" then unsure() end end)
+hear("UNIT_COMBAT", function(u, what) if H.Read(u) == "player" and H.Read(what) == "PARRY" then unsure() end end)
+hear("PLAYER_ENTER_COMBAT PLAYER_LEAVE_COMBAT", unsure)
+hear("UPDATE_STEALTH", words)
+hear("PLAYER_EQUIPMENT_CHANGED", function() unsure() hands() if InCombatLockdown() then pane.late = true else arrange() end end)
 hear("SPELLS_CHANGED PLAYER_TALENT_UPDATE CHARACTER_POINTS_CHANGED", function() if InCombatLockdown() then pane.late = true else arrange() end end)
 hear("UNIT_AURA", function(u)
 	u = H.Read(u)
@@ -507,7 +768,7 @@ hear("PLAYER_REGEN_DISABLED", function()
 	app:After(1, function() if fight then fight.later = secrets() end end)
 end)
 hear("PLAYER_REGEN_ENABLED PLAYER_DEAD", function()
-	for _, b in ipairs({ pane.main, pane.off }) do b.on = nil empty(b) end
+	for _, b in ipairs({ pane.main, pane.off }) do b.on, b.hit = nil, nil empty(b) end
 	if fight then
 		fight.seconds, fight.began = math.floor(GetTime() - fight.began + .5), nil
 		local f = app.db.fights or {}
@@ -529,6 +790,7 @@ H.Part({
 		pane:Show()
 		for e in pairs(FROM) do pcall(ears.RegisterEvent, ears, e) end
 		local swings = rawget(_G, "C_SwingTimer") ~= nil and Enum.PlayerSwingType ~= nil
+		shows = function(k) return mine().as["+" .. k] ~= "off" end
 		if swings then for _, k in ipairs({ "MainHand", "OffHand" }) do try("reach", C_SwingTimer.EnableRangeCheck, Enum.PlayerSwingType[k], true) end end
 		pane.main:SetShown(swings)
 		settle()
@@ -552,6 +814,8 @@ end
 ---------------------------------------------------------------------------
 -- Its page on the phone
 ---------------------------------------------------------------------------
+local PARTS = { { "you", "On you", "Trinkets, potions, others' help, food" }, { "target", "On your target", "Poisons and what else is yours" }, { "procs", "Procs", "Large, above the tracker" }, { "range", "Distance", "And when you're not attacking" },
+	{ "sync", "Swings apart", "Seconds between your two hands" }, { "stealth", "Stealth" }, { "locks", "Lockpicking", "Until it's at its highest" }, { "trinkets", "Trinkets you can use", nil, true }, { "poisons", "Poisons on your weapons", nil, true } }
 local NEXT, WORD = { big = "small", small = "off", off = "big" }, { big = "Big", small = "Small", off = "Hidden" }
 app:AddScreen("tracker", {
 	title = "Tracker",
@@ -576,6 +840,16 @@ app:AddScreen("tracker", {
 			r.spell = s
 		end
 		scroll:Paragraph("Tap an ability to make it big, small or hidden. This is kept for each character.")
+		local more = scroll:Add(UI.Group(scroll.body), 14)
+		for _, p in ipairs(PARTS) do
+			local k = p[4] and p[1] or "+" .. p[1]
+			more:Row({ title = p[2], sub = p[3], toggle = { get = function() return mine().as[k] ~= "off" end, set = function(on)
+				if InCombatLockdown() then return app:Alert({ title = "You're in a fight", text = "Change this when that's over." }) end
+				mine().as[k] = not on and "off" or nil
+				arrange()
+				words()
+			end } })
+		end
 		function body.Draw()
 			body.now = {}
 			for k, l in pairs(H.places or {}) do for _, s in ipairs(l) do body.now[s.key] = k end end
