@@ -163,7 +163,12 @@ local function soon() if not due then due = true app:After(.2, draw) end end
 local function place()
 	card:ClearAllPoints()
 	local at = app.db.at or home
-	card:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", at[1], at[2])
+	local y = at[2]
+	if y == "map" then -- under the minimap, however large that is
+		local low = Minimap and H.Read(Minimap:GetBottom())
+		y = low and low * Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale() - UIParent:GetTop() - 28 or -300
+	end
+	card:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", at[1], y)
 end
 local function build()
 	card = CreateFrame("Frame", nil, UIParent)

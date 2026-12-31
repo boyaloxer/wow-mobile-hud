@@ -105,7 +105,7 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.20", author = "boyaloxer", tablet = true, early = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.21", author = "boyaloxer", tablet = true, early = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
@@ -146,6 +146,113 @@ app = WoWMobile:RegisterApp({
 })
 H.app = app
 
+---------------------------------------------------------------------------
+-- A place for everything: a layout of Edit Mode of our own, beside those you have. It begins as a copy of the one you use, so all we don't name stays
+-- as it is. Rows of twelve in the middle, you and your target on either side of the tracker, chat to the left, bags and menu to the right.
+---------------------------------------------------------------------------
+local MINE, WIDE = "WoW Mobile", 1700
+local function layout()
+	local S, B, A = Enum.EditModeSystem, Enum.EditModeActionBarSystemIndices, Enum.EditModeActionBarSetting
+	local U, F, C = Enum.EditModeUnitFrameSystemIndices, Enum.EditModeAuraFrameSetting, Enum.EditModeChatFrameSetting
+	local row = { [A.Orientation] = 0, [A.NumRows] = 1, [A.NumIcons] = 12 }
+	return { -- what, which of them, its corner, the corner of the screen, how far from that, settings
+		{ S.ActionBar, B.MainBar, "BOTTOM", "BOTTOM", 0, 29, row }, { S.ActionBar, B.Bar2, "BOTTOM", "BOTTOM", 0, 76, row }, { S.ActionBar, B.Bar3, "BOTTOM", "BOTTOM", 0, 123, row },
+		{ S.ActionBar, B.RightBar1, "BOTTOM", "BOTTOM", 434, 29, { [A.Orientation] = 0, [A.NumRows] = 3, [A.NumIcons] = 12 } }, -- a block of four by three
+		{ S.ActionBar, B.StanceBar, "BOTTOMLEFT", "BOTTOM", 341, 180 }, { S.ActionBar, B.PossessActionBar, "BOTTOMLEFT", "BOTTOM", 341, 180 }, { S.ActionBar, B.PetActionBar, "BOTTOMLEFT", "BOTTOM", 341, 218 },
+		{ S.StatusTrackingBar, 1, "BOTTOM", "BOTTOM", 0, 8, { [Enum.EditModeStatusTrackingBarSetting.Size] = 0 } }, { S.StatusTrackingBar, 2, "BOTTOM", "BOTTOM", 0, 171, { [Enum.EditModeStatusTrackingBarSetting.Size] = 0 } }, -- (half as wide)
+		{ S.CastBar, nil, "BOTTOM", "BOTTOM", 0, 208, { [Enum.EditModeCastBarSetting.LockToPlayerFrame] = 0 } },
+		{ S.UnitFrame, U.Player, "BOTTOM", "BOTTOM", -285, 288 }, { S.UnitFrame, U.Target, "BOTTOM", "BOTTOM", 285, 288 },
+		{ S.AuraFrame, Enum.EditModeAuraFrameSystemIndices.DebuffFrame, "BOTTOMLEFT", "BOTTOM", -380, 383, { [F.Orientation] = 0, [F.IconWrap] = 1, [F.IconDirection] = 1 } }, -- over you, from the left
+		{ S.ChatFrame, nil, "BOTTOMLEFT", "BOTTOMLEFT", 35, 46, { [C.WidthHundreds] = 4, [C.WidthTensAndOnes] = 30, [C.HeightHundreds] = 1, [C.HeightTensAndOnes] = 50 } },
+		{ S.MicroMenu, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -21, 82 }, { S.Bags, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -15, 29 },
+		{ S.Minimap, nil, "TOPRIGHT", "TOPRIGHT", 0, 0, { [Enum.EditModeMinimapSetting.Size] = 8 } }, -- 130%
+		{ S.HudTooltip, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -9, 335 },
+	}
+end
+local function change(systems)
+	for _, w in ipairs(layout()) do
+		for _, s in ipairs(systems) do
+			if s.system == w[1] and s.systemIndex == w[2] then
+				s.isInDefaultPosition, s.anchorInfo2 = false, nil
+				s.anchorInfo = { point = w[3], relativeTo = "UIParent", relativePoint = w[4], offsetX = w[5], offsetY = w[6] }
+				for _, o in ipairs(s.settings) do if w[7] and w[7][o.setting] then o.value = w[7][o.setting] end end
+			end
+		end
+	end
+end
+-- all layouts as the game's own Edit Mode counts them: the ones that come with the game first
+local function layouts()
+	local info = C_EditMode.GetLayouts()
+	local all = EditModePresetLayoutManager:GetCopyOfPresetLayouts()
+	local own = #all
+	for _, l in ipairs(info.layouts) do all[#all + 1] = l end
+	info.layouts = all
+	return info, own
+end
+local function named(info, name) for i, l in ipairs(info.layouts) do if l.layoutName == name and l.layoutType ~= Enum.EditModeLayoutType.Preset then return i end end end
+-- the first window of the addon Details lies where the bags go now
+local function details(x, y)
+	local f = rawget(_G, "DetailsBaseFrame1")
+	local i = f and f.instance
+	if not i or not i.SaveMainWindowPosition then return end
+	local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	local was = { f:GetLeft() * k, f:GetBottom() * k }
+	f:ClearAllPoints()
+	f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", (x or UIParent:GetWidth() - 14 - f:GetWidth() * k) / k, y / k)
+	pcall(i.SaveMainWindowPosition, i)
+	return was
+end
+function H.Arranged()
+	if not (rawget(_G, "C_EditMode") and C_EditMode.GetLayouts and rawget(_G, "EditModePresetLayoutManager")) then return nil end
+	local ok, info = pcall(layouts)
+	if not ok then return nil end
+	return named(info, MINE) == info.activeLayout, info
+end
+-- nil when it's done; otherwise why it can't be
+function H.Arrange()
+	if InCombatLockdown() then return "You're in a fight. Try again when it's over." end
+	if UIParent:GetWidth() < WIDE then return "Your interface is too large for it. Make the UI scale smaller in the game's settings first." end
+	local _, info = H.Arranged()
+	if not info then return "This version of the game has no Edit Mode." end
+	local now = info.layouts[info.activeLayout]
+	local at = named(info, MINE)
+	if not at then
+		local kind, count, last = Enum.EditModeLayoutType.Account, 0, 0
+		for i, l in ipairs(info.layouts) do if l.layoutType == kind then count, last = count + 1, i elseif l.layoutType == Enum.EditModeLayoutType.Preset then last = i end end
+		if count >= (rawget(_G, "Constants") and Constants.EditModeConsts and Constants.EditModeConsts.EditModeMaxLayoutsPerType or 5) then return "Edit Mode has no room for another layout. Delete one there first." end
+		local l = CopyTable(now)
+		l.layoutName, l.layoutType = MINE, kind
+		change(l.systems)
+		at = last + 1
+		table.insert(info.layouts, at, l)
+		C_EditMode.SaveLayouts(info)
+		C_EditMode.OnLayoutAdded(at, true, false)
+	end
+	C_EditMode.SetActiveLayout(at)
+	-- what isn't the game's: once, and remembered for the way back
+	app.db.before = app.db.before or { quests = app.db.at or false, details = details(nil, 142) }
+	app.db.before.names = app.db.before.names or {}
+	app.db.before.names[H.Me()] = now.layoutName
+	app.db.at = { -12, "map" }
+end
+function H.Unarrange()
+	if InCombatLockdown() then return "You're in a fight. Try again when it's over." end
+	local _, info = H.Arranged()
+	local b = app.db.before or {}
+	local name = b.names and b.names[H.Me()]
+	local at = 1
+	for i, l in ipairs(info.layouts) do if l.layoutName == name then at = i end end
+	C_EditMode.SetActiveLayout(at)
+	app.db.at = b.quests or nil
+	if b.details then details(b.details[1], b.details[2]) end
+	app.db.before = nil
+end
+-- who you are: players have two names here
+function H.Me()
+	local a, b = UnitName("player")
+	return ("%s %s-%s"):format(H.Read(a) or "?", H.Read(b) or "", H.Try(rawget(_G, "GetRealmName")) or "")
+end
+
 app:AddScreen("main", {
 	title = "Glass HUD",
 	build = function(body)
@@ -160,12 +267,25 @@ app:AddScreen("main", {
 				body.Draw()
 			end } })
 		end
+		body.arrange = scroll:Add(UI.Button(scroll.body, { text = "Arrange my screen", onClick = function()
+			local on = H.Arranged()
+			app:Alert({ title = on and "Back to your own layout?" or "Arrange your screen?", text = on and "Everything goes back to where it was. The layout WoW Mobile stays in Edit Mode."
+				or "Your bars go to the middle, you and your target beside the tracker, bags and menu to the right. It's a new layout in Edit Mode, called WoW Mobile. Yours stays as it is.",
+				buttons = { { "Cancel" }, { on and "Go back" or "Arrange", function()
+					local why = (on and H.Unarrange or H.Arrange)()
+					if why then return app:Alert({ title = "Not now", text = why }) end
+					ReloadUI()
+				end, primary = true } } })
+		end }), 14)
 		body.open = scroll:Add(UI.Button(scroll.body, { text = "Show the quests", onClick = function() H.QuestView("open") body.Draw() end }), 14)
 		body.put = scroll:Add(UI.Button(scroll.body, { text = "Put the quests back", style = "soft", onClick = function() app.db.at = nil if H.running.quests then H.parts.quests.refresh() end body.Draw() end }), 14)
 		body.track = scroll:Add(UI.Button(scroll.body, { text = "Set up the tracker", style = "soft", onClick = function() app:Open("tracker") end }), 14)
 		scroll:Paragraph("Edit Mode moves everything, as always. Only the quests are dragged by their title.")
 		function body.Draw()
 			for i, p in ipairs(H.parts) do body.rows[i]:Set({ sub = wanted(p) and p.missing and (p.why or "Not in this version of the game.") or p.about }) end
+			local on = H.Arranged()
+			body.arrange:SetShown(on ~= nil)
+			body.arrange:SetText(on and "Back to my own layout" or "Arrange my screen")
 			body.open:SetShown(H.running.quests ~= nil and H.QuestView() ~= "open")
 			body.track:SetShown(H.running.tracker ~= nil)
 			body.put:SetShown(app.db.at ~= nil)

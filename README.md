@@ -7,6 +7,8 @@ The game's frames stay where they are and keep working. Edit Mode moves them, an
 
 Rogues also get a tracker: combo points, energy, the swing of each hand, the global cooldown, and their abilities with cooldowns and the time their effects have left, poisons and trinkets, procs, short buffs and debuffs, the distance to the target, how far the two swings are apart, stealth and lockpicking. It only shows. Which of it, how large and where is set in the app, for each character.
 
+"Arrange my screen" in the app puts everything in its place: a new layout in Edit Mode, called WoW Mobile, beside your own. One tap brings yours back.
+
 The chat has a smooth scroll that never shows half a line. Shift and the mouse wheel go to its first or newest line, Ctrl a page. The combat log keeps the game's own.
 Windows of the addon Details get the same glass; its settings aren't changed.
 

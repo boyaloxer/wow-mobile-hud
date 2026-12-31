@@ -77,7 +77,7 @@ local function role()
 end
 -- what you chose, for each character: { x, y, size, as = { key = "big", "small" or "off" } }
 local function mine()
-	local who = ("%s-%s"):format(H.Try(UnitName, "player") or "?", H.Try(rawget(_G, "GetRealmName")) or "")
+	local who = H.Me()
 	app.db.trackers = app.db.trackers or {}
 	app.db.trackers[who] = app.db.trackers[who] or { as = {} }
 	return app.db.trackers[who]
@@ -639,7 +639,7 @@ local function settle()
 	local m = mine()
 	-- in the middle, under you. Someone who has a tracker there already gets it beside that one, to compare the two
 	local x, y = m.x, m.y
-	if not x then if other("AnoUI") then x, y = 528, -75 else x, y = 0, -140 end end
+	if not x then if other("AnoUI") then x, y = -570, -30 else x, y = 0, -104 end end
 	local k = m.size or 1
 	pane:SetScale(k)
 	pane:ClearAllPoints()
