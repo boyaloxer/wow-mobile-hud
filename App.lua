@@ -4,6 +4,7 @@
 -- bars and places in Edit Mode. Only their artwork is made invisible, and ours lies over it. So everything can be turned off again at once.
 --   Glass.lua: a game icon under glass. Units.lua: your frame and your target's. Map.lua: the minimap. Quests.lua: the quests you follow.
 --   Bars.lua: the action bars, the menu and the bag buttons. Bags.lua: the bags themselves. Buffs.lua. Chat.lua: with a scroll of its own. Damage.lua: the windows of Details.
+--   Tracker.lua: your abilities by the middle of the screen.
 local _, H = ...
 if not WoWMobile:Supports(7) then H.old = true return print("Glass HUD needs a newer WoW Mobile. Update that one too.") end
 local UI, AT = WoWMobile.UI, "Interface\\AddOns\\WoWMobile_HUD\\"
@@ -18,7 +19,7 @@ do
 	local s = (tonumber(high) or 1080) < 1764 and "_s" or "" -- the size the phone takes on a screen like this one
 	host:Hide()
 	for _, f in ipairs({ MEDIA .. "circle", MEDIA .. "round" .. s, MEDIA .. "glyphs" .. s, MEDIA .. "glass\\tile_mask", MEDIA .. "glass\\icon", MEDIA .. "glass\\shade_card", MEDIA .. "glass\\shade_small",
-		MEDIA .. "glass\\card" .. s, MEDIA .. "glass\\round" .. s, MEDIA .. "glass\\small" .. s, AT .. "bar", AT .. "bar_thin", AT .. "glow", AT .. "ring", AT .. "row", AT .. "gem", AT .. "socket", AT .. "flare" }) do
+		MEDIA .. "glass\\card" .. s, MEDIA .. "glass\\round" .. s, MEDIA .. "glass\\small" .. s, AT .. "bar", AT .. "bar_thin", AT .. "glow", AT .. "ring", AT .. "row", AT .. "gem", AT .. "socket", AT .. "flare", AT .. "wide", AT .. "hairline", AT .. "halo" }) do
 		local t = host:CreateTexture()
 		if t.SetBlockingLoadsRequested then t:SetBlockingLoadsRequested(true) end -- wait for it
 		t:SetTexture(f)
@@ -104,7 +105,7 @@ local function look()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.18", author = "boyaloxer", tablet = true, early = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.19", author = "boyaloxer", tablet = true, early = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
@@ -161,10 +162,12 @@ app:AddScreen("main", {
 		end
 		body.open = scroll:Add(UI.Button(scroll.body, { text = "Show the quests", onClick = function() H.QuestView("open") body.Draw() end }), 14)
 		body.put = scroll:Add(UI.Button(scroll.body, { text = "Put the quests back", style = "soft", onClick = function() app.db.at = nil if H.running.quests then H.parts.quests.refresh() end body.Draw() end }), 14)
+		body.track = scroll:Add(UI.Button(scroll.body, { text = "Set up the tracker", style = "soft", onClick = function() app:Open("tracker") end }), 14)
 		scroll:Paragraph("Edit Mode moves everything, as always. Only the quests are dragged by their title.")
 		function body.Draw()
-			for i, p in ipairs(H.parts) do body.rows[i]:Set({ sub = wanted(p) and p.missing and "Not in this version of the game." or p.about }) end
+			for i, p in ipairs(H.parts) do body.rows[i]:Set({ sub = wanted(p) and p.missing and (p.why or "Not in this version of the game.") or p.about }) end
 			body.open:SetShown(H.running.quests ~= nil and H.QuestView() ~= "open")
+			body.track:SetShown(H.running.tracker ~= nil)
 			body.put:SetShown(app.db.at ~= nil)
 			scroll:Layout()
 		end

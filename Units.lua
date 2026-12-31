@@ -37,6 +37,7 @@ local function bar(f, y, high, file)
 	masked(b, light, AT .. file):SetAllPoints(b)
 	return b
 end
+H.Bar = bar
 -- What comes on top of the health: heals on their way, and shields. Each is a bar of its own that begins where the one before it ends, so nothing has
 -- to be reckoned: the game may hide the numbers from addons
 local function onTop(b, after, c, a)
@@ -273,40 +274,45 @@ local function around(i) -- where the drop lies, from the upper left of the fram
 	if at > turn then return x + r, y - (at - turn) end
 	return x + r * math.sin(at / r), y + r * math.cos(at / r)
 end
+-- one drop: the i-th point. drop.bar takes the number, drop:Flash() is the light when it arrives
+function H.Gem(f, i, size)
+	local d = CreateFrame("Frame", nil, f)
+	d:SetSize(size, size)
+	local under = d:CreateTexture(nil, "BACKGROUND")
+	under:SetTexture(HERE .. "socket")
+	under:SetAllPoints(d)
+	d.bar = CreateFrame("StatusBar", nil, d)
+	d.bar:SetSize(size - 1, size - 1)
+	d.bar:SetPoint("CENTER")
+	d.bar:SetStatusBarTexture(HERE .. "gem")
+	d.bar:SetMinMaxValues(i - 1, i)
+	-- it grows out of the drop and is gone
+	d.flare = CreateFrame("Frame", nil, d)
+	d.flare:SetPoint("CENTER")
+	d.flare:SetFrameLevel(d.bar:GetFrameLevel() + 1)
+	d.flare:Hide()
+	local light = d.flare:CreateTexture(nil, "OVERLAY")
+	light:SetTexture(HERE .. "flare")
+	light:SetBlendMode("ADD")
+	light:SetAllPoints(d.flare)
+	d.flare:SetScript("OnShow", function(self) self.t = 0 self:SetSize(size, size) self:SetAlpha(1) end)
+	d.flare:SetScript("OnUpdate", function(self, dt)
+		self.t = self.t + dt
+		local k = self.t / .4
+		if k >= 1 then return self:Hide() end
+		local wide = size * (1 + 1.5 * (1 - (1 - k) ^ 3))
+		self:SetSize(wide, wide)
+		self:SetAlpha((1 - k) ^ 1.5)
+	end)
+	function d:Flash() self.flare:Hide() self.flare:Show() end
+	return d
+end
 local function points(f)
 	if not f.gems then
 		f.gems = {}
 		for i = 1, 5 do
-			local d = CreateFrame("Frame", nil, f)
-			d:SetSize(DROP, DROP)
-			d:SetPoint("CENTER", f, "TOPLEFT", around(i))
-			local under = d:CreateTexture(nil, "BACKGROUND")
-			under:SetTexture(HERE .. "socket")
-			under:SetAllPoints(d)
-			d.bar = CreateFrame("StatusBar", nil, d)
-			d.bar:SetSize(DROP - 1, DROP - 1)
-			d.bar:SetPoint("CENTER")
-			d.bar:SetStatusBarTexture(HERE .. "gem")
-			d.bar:SetMinMaxValues(i - 1, i)
-			-- the light when a point arrives: it grows out of the drop and is gone
-			d.flare = CreateFrame("Frame", nil, d)
-			d.flare:SetPoint("CENTER")
-			d.flare:SetFrameLevel(d.bar:GetFrameLevel() + 1)
-			d.flare:Hide()
-			local light = d.flare:CreateTexture(nil, "OVERLAY")
-			light:SetTexture(HERE .. "flare")
-			light:SetBlendMode("ADD")
-			light:SetAllPoints(d.flare)
-			d.flare:SetScript("OnShow", function(self) self.t = 0 self:SetSize(DROP, DROP) self:SetAlpha(1) end)
-			d.flare:SetScript("OnUpdate", function(self, dt)
-				self.t = self.t + dt
-				local k = self.t / .4
-				if k >= 1 then return self:Hide() end
-				local size = DROP * (1 + 1.5 * (1 - (1 - k) ^ 3))
-				self:SetSize(size, size)
-				self:SetAlpha((1 - k) ^ 1.5)
-			end)
-			f.gems[i] = d
+			f.gems[i] = H.Gem(f, i, DROP)
+			f.gems[i]:SetPoint("CENTER", f, "TOPLEFT", around(i))
 		end
 	end
 	local ok, n = pcall(rawget(_G, "GetComboPoints") or error, "player", "target")
@@ -316,7 +322,7 @@ local function points(f)
 		d:SetShown(shown and i <= most or false)
 		if shown then d.bar:SetValue(n) end
 		-- (not for the points that were there when you chose this target)
-		if shown and f.had and H.Read(n) and i <= n and i > f.had then d.flare:Hide() d.flare:Show() end
+		if shown and f.had and H.Read(n) and i <= n and i > f.had then d:Flash() end
 	end
 	f.had = ok and H.Read(n) or nil
 end

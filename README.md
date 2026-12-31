@@ -5,6 +5,8 @@ Each part has its own switch, in the app Glass HUD on the phone, and turning it 
 
 The game's frames stay where they are and keep working. Edit Mode moves them, and clicks, keys, macros, buffs and debuffs are the game's own. The quests can be dragged by their title, made small or closed, and stay so. `/hud` brings them back, `/hud app` opens the switches.
 
+Rogues also get a tracker: combo points, energy, the swing of each hand, the global cooldown, and their abilities with cooldowns and the time their effects have left. It only shows. Which abilities, how large and where is set in the app, for each character.
+
 The chat has a smooth scroll that never shows half a line. Shift and the mouse wheel go to its first or newest line, Ctrl a page. The combat log keeps the game's own.
 Windows of the addon Details get the same glass; its settings aren't changed.
 
