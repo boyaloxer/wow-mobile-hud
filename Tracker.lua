@@ -593,6 +593,7 @@ end
 ---------------------------------------------------------------------------
 local as
 local function arrange()
+	if not pane then return end
 	as = mine().as
 	for _, s in ipairs(list) do s.id = known(s) end
 	local big, small, taken = {}, {}, {}
@@ -677,6 +678,7 @@ local function hush(on)
 	go(THEIRS)
 end
 local function settle()
+	if not pane then return end
 	local m = mine()
 	-- in the middle, under you, or beside the other one
 	local x, y = m.x, m.y
@@ -821,7 +823,7 @@ hear("PLAYER_REGEN_ENABLED PLAYER_DEAD", function()
 		local f = app.db.fights or {}
 		app.db.fights = f
 		table.insert(f, 1, fight)
-		for i = #f, 13, -1 do f[i] = nil end
+		for i = #f, 4, -1 do f[i] = nil end
 		fight = nil
 	end
 	if pane.late and not InCombatLockdown() then pane.late = nil arrange() end
@@ -871,7 +873,7 @@ app:AddScreen("tracker", {
 		local scroll = UI.Scroll(body)
 		body.move = scroll:Add(UI.Button(scroll.body, { text = "Move it", onClick = function()
 			if InCombatLockdown() then return app:Alert({ title = "You're in a fight", text = "Move it when that's over." }) end
-			H.MoveTracker(not (pane.veil and pane.veil:IsShown()))
+			if pane then H.MoveTracker(not (pane.veil and pane.veil:IsShown())) end
 			body.Draw()
 		end }), 10)
 		scroll:Add(UI.Segment(scroll.body, { options = { { .85, "Small" }, { 1, "Normal" }, { 1.2, "Large" } }, width = UI.Wide(scroll.body), get = function() return mine().size or 1 end, set = function(v) mine().size = v settle() end }), 14)

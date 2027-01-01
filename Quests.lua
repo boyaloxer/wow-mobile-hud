@@ -172,6 +172,7 @@ local function place()
 end
 local function build()
 	card = CreateFrame("Frame", nil, UIParent)
+	card.from, card.left = 0, 0
 	card:SetSize(W, 60)
 	card:SetFrameStrata("LOW")
 	card:SetClampedToScreen(true)

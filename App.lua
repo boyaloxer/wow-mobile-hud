@@ -119,34 +119,8 @@ function H.Apply()
 	end
 end
 
--- How the game's own frames are built in this version of it: their names, sizes and pictures, no texts. Written down once per version of this
--- addon, for whoever fits the glass to them. It stays in WTF/Account/.../SavedVariables/WoWMobile.lua.
-local ROOTS = { "MicroMenuContainer", "QuickJoinToastButton", "ChatFrameMenuButton", "ChatFrameChannelButton", "BagsBar", "MainStatusTrackingBarContainer", "BuffFrame", "ChatFrame1", "ChatFrame1Tab", "ChatFrame1EditBox", "TargetFrame", "ObjectiveTrackerFrame", "ActionButton1", "MainMenuBarBackpackButton", "MinimapCluster" }
-local function look()
-	local o, seen = {}, {}
-	local function say(depth, key, f)
-		if #o >= 900 or key == "Selection" or type(f) ~= "table" or seen[f] or type(rawget(f, 0)) ~= "userdata" and not f.GetObjectType then return end
-		seen[f] = true
-		local kind = H.Try(f.GetObjectType, f) or "?"
-		if kind == "FontString" or f.IsForbidden and H.Try(f.IsForbidden, f) then return end
-		local pic = kind == "Texture" and H.Try(f.GetAtlas, f) or kind == "Texture" and H.Try(f.GetTexture, f) or ""
-		if type(pic) == "number" and pic < 0 then return end -- one of an addon's
-		local w, h = H.Try(f.GetWidth, f), H.Try(f.GetHeight, f)
-		o[#o + 1] = ("%s%s %s %sx%s%s %s"):format(("."):rep(depth), key, kind, w and math.floor(w + .5) or "?", h and math.floor(h + .5) or "?", H.Try(f.IsShown, f) and "" or " hidden", tostring(pic))
-		if depth >= 4 or not f.GetChildren then return end
-		local names = {}
-		for k, v in pairs(f) do if type(k) == "string" and type(v) == "table" then names[v] = k end end
-		for _, get in ipairs({ "GetRegions", "GetChildren" }) do
-			local ok = { pcall(f[get], f) }
-			for i = 2, ok[1] and #ok or 1 do say(depth + 1, names[ok[i]] or H.Try(ok[i].GetName, ok[i]) or "-", ok[i]) end
-		end
-	end
-	for _, n in ipairs(ROOTS) do say(0, n, rawget(_G, n)) end
-	return o
-end
-
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.29", author = "boyaloxer", tablet = true, early = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.30", author = "boyaloxer", tablet = true, early = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() H.Boss() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
@@ -184,7 +158,7 @@ app = WoWMobile:RegisterApp({
 			if login or reload then say("world") end
 			for _, sec in ipairs({ 0, .1, .25, .5, 1 }) do app:After(sec, pass) end
 		end)
-		if app.db.lookAt ~= app.version then app:After(8, function() if not InCombatLockdown() then app.db.look, app.db.lookAt = look(), app.version end end) end
+		app.db.look, app.db.lookAt = nil, nil -- (notes that versions up to 0.29 kept)
 		for _, sec in ipairs({ 0, 1, 2.5, 6, 12 }) do app:After(sec, pass) end
 		app:After(4, function() H.Boss() end) -- (it has read its own settings by then)
 	end,
