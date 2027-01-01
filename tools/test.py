@@ -293,6 +293,13 @@ s = new("local st=getmetatable(UIParent:CreateFontString()).__index local was=st
 # nobody sees the game's own interface while it is still being built
 s = new("REALGO=SIM.go SIM.go=function() end ", go="SIM.fire('PLAYER_ENTERING_WORLD',false,true)"); check(s, "after the loading screen the interface waits unseen", "UIParent:GetAlpha()==0"); s.do("SIM.go=REALGO SIM.fire('LOADING_SCREEN_DISABLED') SIM.go(.2) SIM.fire('EDIT_MODE_LAYOUTS_UPDATED') PlayerFrame.PlayerFrameContainer:SetAlpha(1) SIM.go(.1)"); check(s, "also a moment longer when the layout comes late", "UIParent:GetAlpha()==0")
 s.do("SIM.go(.4)"); check(s, "then it is there, in glass; what had come back is noted", "UIParent:GetAlpha()==1 and PlayerFrame.PlayerFrameContainer:GetAlpha()==0 and table.concat(A.db.start,'|'):find('came back: units') and not A.db.fault")
+s.do("""c=MainStatusTrackingBarContainer c.BarFrameTexture=c:CreateTexture() LINES={c:CreateTexture(),c:CreateTexture()} c.VerticalDividersPool={EnumerateActive=function() local i=0 return function() i=i+1 return LINES[i] end end} SIM.go(.1)
+SEEN=0 function lines() for _,t in ipairs({c.BarFrameTexture,unpack(LINES)}) do if t:GetAlpha()>0 then SEEN=SEEN+1 end end end""")
+check(s, "the lines across the bar of experience are gone", "c.VerticalDividersPool and (lines() or SEEN==0)")
+s.do("for _,t in ipairs(LINES) do t:SetAlpha(1) end c.BarFrameTexture:SetAlpha(1) lines()"); check(s, "the game puts them back, and not one picture shows them", "SEEN==0")
+s.do("LINES[3]=c:CreateTexture() SIM.go(.02) lines()"); check(s, "nor a new one", "SEEN==0")
+s.do("SIM.go(16)"); check(s, "then nobody looks any more, and they still stay away", "H.lines:GetScript('OnUpdate')==nil"); s.do("LINES[1]:SetAlpha(1) lines()"); check(s, "whenever it may be", "SEEN==0")
+s.do("A.db.bars=false H.Apply() SIM.go(.1)"); check(s, "switched off, the bar has them again", "LINES[1]:GetAlpha()==1 and LINES[3]:GetAlpha()==1"); s.do("LINES[1]:SetAlpha(.5)"); check(s, "and the game may do as it likes", "LINES[1]:GetAlpha()==.5"); s.do("A.db.bars=nil H.Apply() SIM.go(.2)")
 s = new("REALGO=SIM.go SIM.go=function() end ", go="SIM.fire('PLAYER_ENTERING_WORLD',false,true)"); s.do("SIM.go=REALGO SIM.fire('PLAYER_REGEN_DISABLED')"); check(s, "a fight begins: everything is there at once", "UIParent:GetAlpha()==1"); s = new("SIM.combat=true ", go="return"); check(s, "loaded anew in a fight: no waiting at all", "UIParent:GetAlpha()==1")
 s = new(go="SIM.go(1.6)"); check(s, "should the game never tell, it comes all the same", "UIParent:GetAlpha()==1")
 # the tracker

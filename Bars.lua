@@ -8,11 +8,11 @@ local G = function(n) return rawget(_G, n) end
 local BARS = { { "ActionButton", "MainActionBar", 12 }, { "MultiBarBottomLeftButton", "MultiBarBottomLeft", 12 }, { "MultiBarBottomRightButton", "MultiBarBottomRight", 12 }, { "MultiBarRightButton", "MultiBarRight", 12 }, { "MultiBarLeftButton", "MultiBarLeft", 12 },
 	{ "MultiBar5Button", "MultiBar5", 12 }, { "MultiBar6Button", "MultiBar6", 12 }, { "MultiBar7Button", "MultiBar7", 12 }, { "PetActionButton", "PetActionBar", 10 }, { "StanceButton", "StanceBar", 10 } }
 
-local function art(bar) -- the metal around a bar
+local function art(bar, stay) -- the metal around a bar
 	for _, k in ipairs({ "BorderArt", "BackgroundArt", "EndCaps" }) do H.Fade("bars", bar[k]) end
 	for _, k in ipairs({ "HorizontalDividersPool", "VerticalDividersPool" }) do
 		local pool = bar[k]
-		if type(pool) == "table" and pool.EnumerateActive then for d in pool:EnumerateActive() do H.Fade("bars", d) end end
+		if type(pool) == "table" and pool.EnumerateActive then for d in pool:EnumerateActive() do H.Fade("bars", d, stay) end end
 	end
 end
 -- the menu: a white symbol for each, where we know which it is. One we don't know keeps its picture, without the box around it
@@ -83,6 +83,28 @@ local function fit(c)
 	local k = row < w and row > w * .85 and row / w or nil
 	if k then fitted[c] = true size(c, k) elseif fitted[c] then fitted[c] = nil size(c, 1) end
 end
+local function tracks()
+	local l = {}
+	for _, n in ipairs({ "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }) do l[#l + 1] = G(n) end
+	return l
+end
+local function plain(c) H.Fade("bars", c.BarFrameTexture, true) art(c, true) end -- without its frame and the lines across it
+-- While the game starts it draws those lines anew more than once, as late as two seconds after the loading screen. Until it is done we look before
+-- every picture.
+local watch
+function watch()
+	local f, t = H.lines or CreateFrame("Frame"), 0
+	if not H.lines then
+		H.lines = f
+		f:RegisterEvent("PLAYER_ENTERING_WORLD") -- every loading screen
+		f:SetScript("OnEvent", function() watch() end)
+	end
+	f:SetScript("OnUpdate", function(_, dt)
+		t = t + dt
+		if t > 15 or not H.running.bars then return f:SetScript("OnUpdate", nil) end
+		for _, c in ipairs(tracks()) do plain(c) end
+	end)
+end
 local groups = {} -- for the glass behind them
 local function glass() H.Panes("bars", groups, 5) end
 local function draw()
@@ -117,10 +139,7 @@ local function draw()
 		for _, b in ipairs({ menu:GetChildren() }) do menuButton(b) end
 		groups[#groups + 1] = { menu }
 	end
-	for _, n in ipairs({ "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }) do
-		local c = G(n)
-		if c then fit(c) H.Fade("bars", c.BarFrameTexture) art(c) groove(c) groups[#groups + 1] = { c } end
-	end
+	for _, c in ipairs(tracks()) do fit(c) plain(c) groove(c) groups[#groups + 1] = { c } end
 	glass()
 end
 H.Part({
@@ -128,6 +147,7 @@ H.Part({
 	on = function()
 		if not G("ActionButton1") then return false end
 		draw()
+		app:After(0, watch)
 		if H.barsKept == app.epoch then return end
 		H.barsKept = app.epoch
 		app:Every(1, function() if H.running.bars then glass() end end) -- bars come and go: in a vehicle, with a pet, in Edit Mode

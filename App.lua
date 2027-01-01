@@ -44,16 +44,22 @@ function H.Try(f, ...)
 	if ok then return H.Read(v) end
 end
 -- makes a piece of the game's artwork invisible, and remembers it
-local gone = {}
-function H.Fade(part, f)
+local gone, kept = {}, {}
+-- stay: the game gives it its looks back whenever it likes, and not one frame of that is to be seen
+function H.Fade(part, f, stay)
 	if not f or not f.SetAlpha then return end
+	if stay and not kept[f] then
+		kept[f] = true
+		hooksecurefunc(f, "SetAlpha", function(t, a) if gone[part] and gone[part][t] and H.Read(a) ~= 0 then t:SetAlpha(0) end end)
+	end
 	gone[part] = gone[part] or {}
 	if gone[part][f] == nil then gone[part][f] = f:GetAlpha() or 1 end
 	f:SetAlpha(0)
 end
 local function back(part)
-	for f, a in pairs(gone[part] or {}) do f:SetAlpha(a) end
+	local l = gone[part]
 	gone[part] = nil
+	for f, a in pairs(l or {}) do f:SetAlpha(a) end
 end
 
 -- After the loading screen the game goes on building for a moment: the layout of Edit Mode arrives, bars go to their places, some of its artwork is
@@ -120,7 +126,7 @@ function H.Apply()
 end
 
 app = WoWMobile:RegisterApp({
-	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.30", author = "boyaloxer", tablet = true, early = true,
+	id = "hud", name = "Glass HUD", icon = AT .. "icon", mark = AT .. "mark", marks = true, color = { .13, .43, .5 }, version = "0.31", author = "boyaloxer", tablet = true, early = true,
 	onInit = function(app)
 		app.db.fault = nil
 		app:RegisterEvent("PLAYER_REGEN_ENABLED", function() H.Apply() H.Boss() for _, p in ipairs(H.parts) do if H.running[p.id] and p.peace then p.peace() end end end)
