@@ -1,7 +1,8 @@
 -- Copyright (C) 2026 boyaloxer
 -- SPDX-License-Identifier: GPL-2.0-only
 -- The chat on glass, with a scroll of its own: smooth, and never half a line. The game's chat goes on underneath as it was, only unseen: its tabs,
--- channels, colors and what you type. We only show its lines. The combat log keeps the game's own scroll.
+-- channels, colors and what you type. We only show its lines. The combat log is one of the windows, with a bar of its filters on top; a raid
+-- writes hundreds of lines a second into it, so they are taken together, ten times a second.
 --   A window's lines: v.list = { { text, r, g, b, h = height, n = lines of it }, ... }, the newest last. v.at: how far it is scrolled up, in units;
 --   v.to: where it is going. Some lines the game hides from addons in a fight ("secret"): they can be shown but not measured, so they hang on each other.
 local _, H = ...
@@ -103,7 +104,7 @@ local function draw(v)
 		y = y + m.h
 	end
 	for i = used + 1, #v.pool do v.pool[i]:Hide() v.pool[i].m = nil end
-	v.clip:SetHeight(math.max(1, math.min(v.high, edge - from + .5)))
+	v.clip:SetHeight(math.max(1, math.min(v.high, edge - from - 1))) -- (above its letters a line has some room, and the tails of the line before hang into it)
 	-- where in all of it this is
 	local reach = top(v)
 	if v.at > .5 and reach > 0 then
@@ -179,8 +180,30 @@ local function size(v)
 	v.at, v.to = 0, 0
 	draw(v)
 end
+local function many(v) -- the combat log: all that came since the last look
+	v.soon = nil
+	local n, all = v.more or 0, H.Try(v.chat.GetNumMessages, v.chat) or 0
+	v.more = 0
+	if not v.on or n == 0 then return end
+	if not v:IsVisible() or n >= MOST or n >= all then v.stale = not v:IsVisible() or nil if not v.stale then fill(v) end return end
+	local high = 0
+	for i = all - n + 1, all do
+		local ok, text, r, g, b = pcall(v.chat.GetMessageInfo, v.chat, i)
+		if ok and H.Has(text) then high = high + add(v, text, r, g, b).h end
+	end
+	if v.to > .5 then
+		v.to = math.min(top(v), v.to + high)
+		v.at, v.new = v.to, v.new + n
+		draw(v)
+	else v.at, v.to, v.new = 0, 0, 0 draw(v) end -- (no gliding: it would never come to rest)
+end
 local function came(v) -- the game's window has a new line
 	if not v.on then return end
+	if v.log then
+		v.more = (v.more or 0) + 1
+		if not v.soon then v.soon = true app:After(.1, function() many(v) end) end
+		return
+	end
 	local n = H.Try(v.chat.GetNumMessages, v.chat) or 0
 	local ok, text, r, g, b = pcall(v.chat.GetMessageInfo, v.chat, n)
 	if not ok or not H.Has(text) then return end
@@ -195,6 +218,7 @@ local function came(v) -- the game's window has a new line
 end
 local function view(chat)
 	local v = CreateFrame("Frame", nil, chat)
+	v.log = chat == G("ChatFrame2")
 	v.chat, v.list, v.pool, v.stamp, v.all, v.at, v.to, v.new = chat, {}, {}, 0, 0, 0, 0, 0
 	v.wide, v.high = 100, 100
 	v:SetAllPoints(chat)
@@ -229,10 +253,11 @@ local function view(chat)
 	v.down.t:SetPoint("RIGHT", v.down.g, "LEFT", -4, 1)
 	v.down:SetScript("OnClick", function() go(v, 0) end)
 	v:SetScript("OnSizeChanged", function() if v.on then size(v) end end)
+	v:SetScript("OnShow", function() if v.on and v.stale then v.stale = nil fill(v) end end)
 	hooksecurefunc(chat, "AddMessage", function() came(v) end)
 	for _, k in ipairs({ "Clear", "RemoveMessagesByPredicate", "TransformMessages", "BackFillMessage" }) do
 		if type(chat[k]) == "function" then hooksecurefunc(chat, k, function()
-			if v.on and not v.due then v.due = true app:After(.1, function() v.due = nil if v.on then fill(v) end end) end
+			if v.on and not v.due then v.due = true app:After(.1, function() v.due, v.more = nil, 0 if v.on then fill(v) end end) end
 		end) end
 	end
 	for _, k in ipairs({ "SetFont", "SetFontObject" }) do
@@ -289,23 +314,75 @@ local function tabWord(tab, t)
 	local f = i and G("ChatFrame" .. i)
 	words[tab].t:SetAlpha(f and f:IsShown() and 1 or .55)
 end
+-- The filters of the combat log: on the glass of its window, in our letters. The game makes their buttons as it needs them
+local filters, ours
+local function bar() return G("CombatLogQuickButtonFrame_Custom") end
+local function buttons(f) local i = 1 while G("CombatLogQuickButtonFrameButton" .. i) do f(G("CombatLogQuickButtonFrameButton" .. i)) i = i + 1 end end
+local function filterBar()
+	local q = bar()
+	if not q or not CreateFont then return end
+	if not filters then
+		filters, ours = {}, {}
+		for k, a in pairs({ off = .55, on = 1 }) do
+			local f = CreateFont("WoWMobileHUDFilter" .. k)
+			f:SetFont(H.Letters(), 12, "")
+			f:SetTextColor(1, 1, 1, a)
+			f:SetShadowColor(0, 0, 0, .8)
+			f:SetShadowOffset(1, -1)
+			filters[k] = f
+		end
+	end
+	if q.SetIgnoreParentAlpha then q:SetIgnoreParentAlpha(true) end -- it hangs on the tab, and that grows faint
+	H.Fade("chat", G("CombatLogQuickButtonFrame_CustomTexture"))
+	H.Fade("chat", G("CombatLogQuickButtonFrame_CustomProgressBar"))
+	buttons(function(b)
+		if ours[b] then return end
+		ours[b] = true
+		b:SetNormalFontObject(filters.off)
+		b:SetHighlightFontObject(filters.on)
+		local w = b.GetTextWidth and H.Read(b:GetTextWidth())
+		if type(w) == "number" and w > 0 then b:SetWidth(w + 13) end
+	end)
+	local more = G("CombatLogQuickButtonFrame_CustomAdditionalFilterButton")
+	if more and more.CreateTexture then H.Bare("chat", more) H.Drop("chat", more, "down", 18) end
+end
+local function filtersBack()
+	local q = bar()
+	if not q or not filters then return end
+	if q.SetIgnoreParentAlpha then q:SetIgnoreParentAlpha(false) end
+	buttons(function(b) if ours[b] then ours[b] = nil b:SetNormalFontObject(G("GameFontDisable")) b:SetHighlightFontObject(G("GameFontHighlight")) end end)
+end
+-- all windows: the game's ten, and those it opens for a whisper
+local function windows()
+	local l, had = {}, {}
+	for i = 1, G("NUM_CHAT_WINDOWS") or 10 do l[i] = "ChatFrame" .. i had[l[i]] = true end
+	for _, n in pairs(type(G("CHAT_FRAMES")) == "table" and G("CHAT_FRAMES") or {}) do if type(n) == "string" and not had[n] then l[#l + 1] = n had[n] = true end end
+	return l
+end
+local function around(f, p) -- the glass of a window. The combat log's goes up around its filters, and so is as high as the others
+	local q = f == G("ChatFrame2") and bar()
+	local high = q and H.Read(q:GetHeight())
+	high = type(high) == "number" and high or 0
+	if p.up == high then return end
+	p.up = high
+	p:SetPoint("TOPLEFT", f, "TOPLEFT", -8, 7 + high)
+end
 local function draws()
-	for i = 1, G("NUM_CHAT_WINDOWS") or 10 do
-		local n = "ChatFrame" .. i
+	for _, n in ipairs(windows()) do
 		local f = G(n)
 		if f and f.GetObjectType then
 			if not panes[f] then
 				local p = CreateFrame("Frame", nil, f)
-				p:SetPoint("TOPLEFT", f, "TOPLEFT", -8, 7)
 				p:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 14, -3)
 				p:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
 				UI.Over(p, 18, .5)
 				panes[f] = p
 			end
+			around(f, panes[f])
 			panes[f]:Show()
 			-- the game fades its own background in and out as the mouse comes and goes, so it is moved away instead of made invisible
 			for _, k in ipairs(BACK) do put(G(n .. k), f) end
-			if i ~= 2 and f.GetMessageInfo and f.GetNumMessages and f.FontStringContainer and hooksecurefunc then -- (2 is the combat log)
+			if f.GetMessageInfo and f.GetNumMessages and f.FontStringContainer and hooksecurefunc then
 				local v = views[f] or view(f)
 				if not v.on then
 					v.on = true
@@ -350,6 +427,7 @@ local function draws()
 			end
 		end
 	end
+	filterBar()
 	side()
 end
 H.Part({
@@ -361,10 +439,13 @@ H.Part({
 		H.tabsKept = app.epoch
 		app:Every(.5, function() -- which tab is open, and what they are called
 			if not H.running.chat then return end
-			for i = 1, G("NUM_CHAT_WINDOWS") or 10 do
-				local tab = G("ChatFrame" .. i .. "Tab")
-				if tab and words[tab] and tab:IsVisible() then tabWord(tab, tab.Text or G("ChatFrame" .. i .. "TabText")) end
+			local new = bar() and not filters
+			for _, n in ipairs(windows()) do
+				local f, tab = G(n), G(n .. "Tab")
+				if f and f.GetObjectType and not panes[f] then new = true end
+				if tab and words[tab] and tab:IsVisible() then tabWord(tab, tab.Text or G(n .. "TabText")) end
 			end
+			if new then draws() elseif bar() and panes[G("ChatFrame2")] then filterBar() around(G("ChatFrame2"), panes[G("ChatFrame2")]) end
 		end)
 	end,
 	off = function()
@@ -374,6 +455,7 @@ H.Part({
 		for e, l in pairs(places) do if e.EnableMouse then e:EnableMouse(true) end if #l > 0 then e:ClearAllPoints() for _, p in ipairs(l) do e:SetPoint(unpack(p)) end end end
 		places = {}
 		for _, l in ipairs({ panes, edits, words }) do for _, p in pairs(l) do p:Hide() end end
+		filtersBack()
 		H.NoDrops("chat")
 		H.Unglass("chat")
 	end,
